@@ -16,6 +16,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { apiFetch } from "../../src/api";
 import { colors, shadow, type } from "../../src/theme";
+import { PageTitle } from "../../src/ui";
 import { initials } from "../../src/utils/initials";
 
 type Friend = {
@@ -134,11 +135,11 @@ export default function Friends() {
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
         >
-          <Text style={s.eyebrow}>YOUR CIRCLE</Text>
-          <Text style={s.title}>Friends</Text>
-          <Text style={s.muted}>
-            Find people, manage requests, and keep direct ledgers.
-          </Text>
+          <PageTitle
+            eyebrow="YOUR CIRCLE"
+            title="Friends"
+            description="Find people, manage requests, and keep direct ledgers."
+          />
           {error ? <Text style={s.error}>{error}</Text> : null}
           {sent ? <Text style={s.success}>{sent}</Text> : null}
 
@@ -323,20 +324,6 @@ export default function Friends() {
 const s = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.cream },
   page: { padding: 12, paddingBottom: 72, gap: 12 },
-  eyebrow: {
-    fontSize: 10,
-    letterSpacing: 1.6,
-    color: colors.teal,
-    fontWeight: "800",
-    textTransform: "uppercase",
-  },
-  title: {
-    fontFamily: type.title,
-    fontSize: 22,
-    lineHeight: 28,
-    color: colors.ink,
-    marginTop: 4,
-  },
   muted: { color: colors.muted, fontSize: 12, marginTop: 4, lineHeight: 16 },
   error: {
     color: colors.coral,
