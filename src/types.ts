@@ -61,6 +61,7 @@ export type Category = {
   name: string;
   icon?: string;
   color?: string;
+  is_system?: boolean;
 };
 export type Debt = { from_user: string; to_user: string; amount: number };
 export type Settlement = {

@@ -88,6 +88,14 @@ export default function Personal() {
     }, [load]),
   );
 
+  const ownCategories = useMemo(
+    () => categories.filter((c) => !c.is_system),
+    [categories],
+  );
+  const systemCategories = useMemo(
+    () => categories.filter((c) => c.is_system),
+    [categories],
+  );
   const budgetPercent = useMemo(
     () =>
       budget?.amount
@@ -311,19 +319,26 @@ export default function Personal() {
         <Text style={local.sectionTitle}>Categories</Text>
         <Text style={local.sectionHelp}>Group your personal spending.</Text>
         <CategoryCreator onSaved={load} />
-        {categories.map((category) => (
-          <View key={category.id} style={local.category}>
-            <View
-              style={[
-                local.dot,
-                { backgroundColor: category.color || colors.teal },
-              ]}
-            />
-            <Text style={local.rowTitle} numberOfLines={1}>
-              {category.name}
-            </Text>
-          </View>
-        ))}
+        {ownCategories.length ? (
+          <>
+            <Text style={local.fieldLabel}>Yours</Text>
+            <View style={local.categoryWrap}>
+              {ownCategories.map((category) => (
+                <CategoryChip key={category.id} category={category} />
+              ))}
+            </View>
+          </>
+        ) : null}
+        {systemCategories.length ? (
+          <>
+            <Text style={local.fieldLabel}>Built in</Text>
+            <View style={local.categoryWrap}>
+              {systemCategories.map((category) => (
+                <CategoryChip key={category.id} category={category} />
+              ))}
+            </View>
+          </>
+        ) : null}
         {!categories.length ? (
           <Text style={local.meta}>No categories yet. Create one above.</Text>
         ) : null}
@@ -485,6 +500,7 @@ function ExpenseEditor({
                   onPress={() => void save()}
                 />
               </View>
+              {error ? <ErrorNotice message={error} /> : null}
               <Text style={local.optionalDetails}>Optional details</Text>
               <Field
                 label="Date"
@@ -504,7 +520,11 @@ function ExpenseEditor({
               {categories.length ? (
                 <View style={{ gap: 8 }}>
                   <Text style={local.fieldLabel}>Category</Text>
-                  <View style={local.chips}>
+                  <ScrollView
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    contentContainerStyle={local.chipRow}
+                  >
                     {categories.map((item) => {
                       const active = category === item.id;
                       return (
@@ -526,10 +546,9 @@ function ExpenseEditor({
                         </Pressable>
                       );
                     })}
-                  </View>
+                  </ScrollView>
                 </View>
               ) : null}
-              {error ? <ErrorNotice message={error} /> : null}
             </Card>
           </ScrollView>
         </KeyboardAvoidingView>
@@ -651,6 +670,19 @@ function BudgetEditor({
         </KeyboardAvoidingView>
       </View>
     </Modal>
+  );
+}
+
+function CategoryChip({ category }: { category: Category }) {
+  return (
+    <View style={local.category}>
+      <View
+        style={[local.dot, { backgroundColor: category.color || colors.teal }]}
+      />
+      <Text style={local.rowTitle} numberOfLines={1}>
+        {category.name}
+      </Text>
+    </View>
   );
 }
 
@@ -800,11 +832,18 @@ const local = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+  categoryWrap: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
   category: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 9,
+    gap: 7,
     paddingVertical: 6,
+    paddingHorizontal: 10,
+    borderWidth: 1,
+    borderColor: colors.line,
+    borderRadius: 999,
+    backgroundColor: colors.paper,
+    maxWidth: "100%",
   },
   dot: { width: 9, height: 9, borderRadius: 5 },
   sheet: { gap: 12 },
@@ -841,7 +880,7 @@ const local = StyleSheet.create({
     fontWeight: "700",
     marginBottom: 6,
   },
-  chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  chipRow: { gap: 8, paddingVertical: 2, paddingRight: 12 },
   chip: {
     borderWidth: 1,
     borderColor: colors.line,

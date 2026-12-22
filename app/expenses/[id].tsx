@@ -423,34 +423,40 @@ function Editor({
               {categories.length ? (
                 <View style={{ gap: 8, marginTop: 8 }}>
                   <Text style={s.labelSmall}>Category</Text>
-                  {categories.map((item) => {
-                    const active = category === item.id;
-                    return (
-                      <Pressable
-                        key={item.id}
-                        style={[s.categoryRow, active && s.categoryRowActive]}
-                        onPress={() => setCategory(active ? "" : item.id)}
-                      >
-                        <View
-                          style={[
-                            s.categoryCheck,
-                            active && s.categoryCheckActive,
-                          ]}
+                  <ScrollView
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    contentContainerStyle={s.categoryRowList}
+                  >
+                    {categories.map((item) => {
+                      const active = category === item.id;
+                      return (
+                        <Pressable
+                          key={item.id}
+                          style={[s.categoryRow, active && s.categoryRowActive]}
+                          onPress={() => setCategory(active ? "" : item.id)}
                         >
-                          {active ? (
-                            <AntDesign
-                              name="check"
-                              size={10}
-                              color={colors.white}
-                            />
-                          ) : null}
-                        </View>
-                        <Text style={[s.item, active && s.itemActive]}>
-                          {item.name}
-                        </Text>
-                      </Pressable>
-                    );
-                  })}
+                          <View
+                            style={[
+                              s.categoryCheck,
+                              active && s.categoryCheckActive,
+                            ]}
+                          >
+                            {active ? (
+                              <AntDesign
+                                name="check"
+                                size={10}
+                                color={colors.white}
+                              />
+                            ) : null}
+                          </View>
+                          <Text style={[s.item, active && s.itemActive]}>
+                            {item.name}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </ScrollView>
                 </View>
               ) : null}
               {error ? <ErrorNotice message={error} /> : null}
@@ -806,6 +812,7 @@ const s = StyleSheet.create({
   chipActive: { backgroundColor: colors.teal, borderColor: colors.teal },
   chipText: { color: colors.ink, fontSize: 11, fontWeight: "700" },
   chipTextActive: { color: colors.white },
+  categoryRowList: { gap: 8, paddingVertical: 2, paddingRight: 12 },
   categoryRow: {
     flexDirection: "row",
     alignItems: "center",

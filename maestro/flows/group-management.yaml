@@ -45,8 +45,11 @@ appId: com.settlr.app
 - hideKeyboard
 - tapOn:
     id: "recurring-submit"
-- extendedWaitUntil:
-    visible: "Maestro monthly rent"
+# Schedules list above the form, so the new row is further up the page.
+- scrollUntilVisible:
+    element:
+      text: "Maestro monthly rent"
+    direction: UP
     timeout: 10000
 - tapOn: "Pause"
 - extendedWaitUntil:
