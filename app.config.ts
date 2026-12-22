@@ -7,8 +7,6 @@ export default ({ config }: ConfigContext): ExpoConfig => {
   // Android release builds reject HTTP by default. Allow it only for the
   // emulator's local host bridge; staging and production stay HTTPS-only.
 
-  // Expo's runtime config still supports the legacy root `splash` field, while
-  // the SDK 57 TypeScript declaration no longer includes it.
   return {
     ...config,
     name: "Settlr",
@@ -18,11 +16,6 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     // launcher icon. The PNG is rendered from assets/icon.svg, which mirrors
     // settlr-web/app/icon.svg exactly.
     icon: "./assets/icon.png",
-    splash: {
-      image: "./assets/icon.png",
-      resizeMode: "contain",
-      backgroundColor: "#fffefa",
-    },
     scheme: "settlr",
     orientation: "portrait",
     userInterfaceStyle: "automatic",
@@ -75,6 +68,17 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       "expo-secure-store",
       "expo-font",
       "expo-web-browser",
+      // The root `splash` field was removed from the SDK 57 config schema; the
+      // splash screen is configured through its plugin instead.
+      [
+        "expo-splash-screen",
+        {
+          image: "./assets/icon.png",
+          imageWidth: 200,
+          resizeMode: "contain",
+          backgroundColor: "#fffefa",
+        },
+      ],
       "./plugins/with-local-cleartext",
     ],
     extra: {
@@ -94,5 +98,5 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     updates: useEmbeddedUpdate
       ? { enabled: false }
       : { url: "https://u.expo.dev/82005120-b73d-4445-9572-d0f1db6c309f" },
-  } as ExpoConfig;
+  };
 };
