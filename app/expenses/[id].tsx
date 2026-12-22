@@ -36,7 +36,7 @@ import type {
   Group,
   Member,
 } from "../../src/types";
-import { money } from "../../src/types";
+import { initials, money } from "../../src/types";
 
 export default function ExpenseDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -162,13 +162,17 @@ export default function ExpenseDetail() {
                 ? `${split.percentage}%`
                 : expense.split_mode === "SHARES" && split.shares !== undefined
                   ? `${split.shares} share${split.shares === 1 ? "" : "s"}`
-                  : `${money(Math.round(expense.amount / Math.max(expense.splits?.length || 1, 1)), expense.currency)} each`;
+                  : money(
+                      Math.round(
+                        expense.amount /
+                          Math.max(expense.splits?.length || 1, 1),
+                      ),
+                      expense.currency,
+                    );
           return (
             <View key={split.user_id} style={s.row}>
               <View style={s.avatarTiny}>
-                <Text style={s.avatarTinyText}>
-                  {name.slice(0, 1).toUpperCase()}
-                </Text>
+                <Text style={s.avatarTinyText}>{initials(name)}</Text>
               </View>
               <Text style={[s.item, { flex: 1 }]} numberOfLines={1}>
                 {name}
