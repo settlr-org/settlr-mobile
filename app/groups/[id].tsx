@@ -774,7 +774,9 @@ function ExpenseComposer({
                       <Pressable
                         key={item}
                         testID={`group-expense-split-${item.toLowerCase()}`}
-                        onPress={() => !disabled && setMode(item)}
+                        onPress={() => {
+                          if (!disabled) setMode(item);
+                        }}
                         disabled={disabled}
                         style={[
                           s.chip,

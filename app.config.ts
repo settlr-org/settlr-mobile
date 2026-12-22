@@ -11,7 +11,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     ...config,
     name: "Settlr",
     slug: "settlr",
-    version: "0.1.0",
+    version: "0.2.0",
     // One artwork across the web favicon, mobile web tab icon, and native
     // launcher icon. The PNG is rendered from assets/icon.svg, which mirrors
     // settlr-web/app/icon.svg exactly.

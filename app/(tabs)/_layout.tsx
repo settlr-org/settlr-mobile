@@ -1,11 +1,16 @@
 import { Tabs, router, usePathname } from "expo-router";
 import AntDesign from "@expo/vector-icons/AntDesign";
 import { useCallback, useEffect, useState } from "react";
-import { AppState, Pressable, View } from "react-native";
+import { AppState, Pressable, View, type ColorValue } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { apiFetch } from "../../src/api";
 import { useSession } from "../../src/session";
 import { colors } from "../../src/theme";
+
+// RN 0.88 widens ColorValue to include null and processed (numeric) colours,
+// which the icon set does not accept. The tab bar always passes a string here.
+const iconColor = (color: ColorValue | null | undefined) =>
+  color == null || typeof color === "number" ? undefined : color;
 
 export default function TabsLayout() {
   const insets = useSafeAreaInsets();
@@ -57,7 +62,7 @@ export default function TabsLayout() {
           options={{
             title: "Home",
             tabBarIcon: ({ color }) => (
-              <AntDesign name="home" color={color} size={22} />
+              <AntDesign name="home" color={iconColor(color)} size={22} />
             ),
             tabBarButtonTestID: "tab-home",
           }}
@@ -67,7 +72,7 @@ export default function TabsLayout() {
           options={{
             title: "Groups",
             tabBarIcon: ({ color }) => (
-              <AntDesign name="team" color={color} size={22} />
+              <AntDesign name="team" color={iconColor(color)} size={22} />
             ),
             tabBarButtonTestID: "tab-groups",
           }}
@@ -77,7 +82,7 @@ export default function TabsLayout() {
           options={{
             title: "Personal",
             tabBarIcon: ({ color }) => (
-              <AntDesign name="pie-chart" color={color} size={22} />
+              <AntDesign name="pie-chart" color={iconColor(color)} size={22} />
             ),
             tabBarButtonTestID: "tab-personal",
           }}
@@ -88,7 +93,7 @@ export default function TabsLayout() {
             title: "More",
             tabBarIcon: ({ color }) => (
               <View style={{ position: "relative" }}>
-                <AntDesign name="appstore" color={color} size={22} />
+                <AntDesign name="appstore" color={iconColor(color)} size={22} />
                 {unread > 0 ? (
                   <View
                     style={{

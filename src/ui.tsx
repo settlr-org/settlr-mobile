@@ -282,12 +282,16 @@ export function ConfirmAction({
         transparent
         visible={visible}
         animationType="fade"
-        onRequestClose={() => !busy && setVisible(false)}
+        onRequestClose={() => {
+          if (!busy) setVisible(false);
+        }}
         statusBarTranslucent
       >
         <Pressable
           style={styles.backdrop}
-          onPress={() => !busy && setVisible(false)}
+          onPress={() => {
+            if (!busy) setVisible(false);
+          }}
         >
           <Pressable style={[styles.dialogWrap]} onPress={() => {}}>
             <Card style={styles.dialog}>

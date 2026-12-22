@@ -1,6 +1,6 @@
 import AntDesign from "@expo/vector-icons/AntDesign";
 import { router, useLocalSearchParams } from "expo-router";
-import { useRef, useState } from "react";
+import { useRef, useState, type ComponentRef } from "react";
 import {
   KeyboardAvoidingView,
   Image,
@@ -19,8 +19,8 @@ import { colors, shadow, type } from "../src/theme";
 
 export default function Login() {
   const { next } = useLocalSearchParams<{ next?: string }>();
-  const emailInput = useRef<TextInput>(null);
-  const passwordInput = useRef<TextInput>(null);
+  const emailInput = useRef<ComponentRef<typeof TextInput>>(null);
+  const passwordInput = useRef<ComponentRef<typeof TextInput>>(null);
   const { signIn, signInWithGoogle } = useSession();
   const [mode, setMode] = useState<"login" | "register">("login");
   const [name, setName] = useState("");

@@ -276,7 +276,9 @@ export default function Groups() {
         visible={show}
         transparent
         animationType="fade"
-        onRequestClose={() => !creating && setShow(false)}
+        onRequestClose={() => {
+          if (!creating) setShow(false);
+        }}
         statusBarTranslucent
       >
         <KeyboardAvoidingView
@@ -285,7 +287,9 @@ export default function Groups() {
         >
           <Pressable
             style={s.backdropPress}
-            onPress={() => !creating && setShow(false)}
+            onPress={() => {
+              if (!creating) setShow(false);
+            }}
           />
           <ScrollView
             contentContainerStyle={s.modalScroll}
@@ -300,7 +304,9 @@ export default function Groups() {
                 </View>
                 <Pressable
                   testID="group-close"
-                  onPress={() => !creating && setShow(false)}
+                  onPress={() => {
+                    if (!creating) setShow(false);
+                  }}
                   hitSlop={12}
                   style={s.closeBtn}
                   accessibilityRole="button"
