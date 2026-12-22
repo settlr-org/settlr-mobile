@@ -26,7 +26,18 @@ type Activity = {
   type: string;
   created_at: string;
   group_id?: string;
+  payload?: { description?: string };
 };
+const readableType = (value: string) =>
+  value
+    .toLowerCase()
+    .replaceAll("_", " ")
+    .replace(/\b\w/g, (letter) => letter.toUpperCase());
+const shortDate = (value: string) =>
+  new Date(value).toLocaleDateString(undefined, {
+    month: "short",
+    day: "numeric",
+  });
 type Group = { id: string; name: string; currency: string; group_type: string };
 const fmt = (n: number, c = "NPR") => money(n, c);
 
@@ -40,6 +51,7 @@ export default function Home() {
   const { user } = useSession();
   const [balance, setBalance] = useState<Balance>();
   const [groups, setGroups] = useState<Group[]>([]);
+  const [groupCount, setGroupCount] = useState(0);
   const [activity, setActivity] = useState<Activity[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -57,6 +69,7 @@ export default function Home() {
         ),
       ]);
       setBalance(b);
+      setGroupCount(g.data.length);
       setGroups(g.data.slice(0, 4));
       setActivity(a.data);
     } catch (e) {
@@ -146,9 +159,7 @@ export default function Home() {
           </Text>
           <Text style={s.heroSentence}>{netSentence(net, c)}</Text>
           <Text style={s.heroMeta}>
-            Across {balance?.data.length || 0} active group
-            {(balance?.data.length || 0) === 1 ? "" : "s"} · {fmt(owed, c)} owed
-            to you · {fmt(owe, c)} you owe
+            Across {groupCount} active group{groupCount === 1 ? "" : "s"}
           </Text>
           <View style={s.split}>
             <View style={s.splitItem}>
@@ -185,7 +196,7 @@ export default function Home() {
             href="/(tabs)/groups"
             icon="team"
             label="View groups"
-            hint={`${balance?.data.length || 0} ledgers`}
+            hint={`${groupCount} ledger${groupCount === 1 ? "" : "s"}`}
           />
           <Quick
             href="/(tabs)/groups?new=1"
@@ -227,11 +238,10 @@ export default function Home() {
               </View>
               <View style={{ flex: 1, minWidth: 0 }}>
                 <Text style={s.cardTitle} numberOfLines={1}>
-                  {ev.type.replaceAll("_", " ").toLowerCase()}
+                  {ev.payload?.description || readableType(ev.type)}
                 </Text>
                 <Text style={s.cardSubtitle} numberOfLines={1}>
-                  {new Date(ev.created_at).toLocaleDateString()} ·{" "}
-                  {ev.group_id ? "Group" : "System"}
+                  {readableType(ev.type)} · {shortDate(ev.created_at)}
                 </Text>
               </View>
             </View>
@@ -555,7 +565,6 @@ const s = StyleSheet.create({
     fontSize: 12,
     fontWeight: "800",
     color: colors.ink,
-    textTransform: "capitalize",
   },
   cardSubtitle: { fontSize: 11, color: colors.muted, marginTop: 2 },
   friend: {

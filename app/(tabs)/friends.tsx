@@ -260,6 +260,7 @@ export default function Friends() {
                 <View style={s.statusPill}>
                   <Text style={s.statusPillText}>Connected</Text>
                 </View>
+                <AntDesign name="right" size={13} color={colors.muted} />
               </Pressable>
             ))}
             {!friends.length ? (
@@ -321,20 +322,22 @@ export default function Friends() {
 
 const s = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.cream },
-  page: { padding: 18, paddingBottom: 110, gap: 14 },
+  page: { padding: 12, paddingBottom: 72, gap: 12 },
   eyebrow: {
-    fontSize: 9,
-    letterSpacing: 2,
+    fontSize: 10,
+    letterSpacing: 1.6,
     color: colors.teal,
     fontWeight: "800",
+    textTransform: "uppercase",
   },
   title: {
     fontFamily: type.title,
-    fontSize: 32,
+    fontSize: 22,
+    lineHeight: 28,
     color: colors.ink,
-    marginTop: 3,
+    marginTop: 4,
   },
-  muted: { color: colors.muted, fontSize: 10, marginTop: 3, lineHeight: 14 },
+  muted: { color: colors.muted, fontSize: 12, marginTop: 4, lineHeight: 16 },
   error: {
     color: colors.coral,
     fontSize: 11,

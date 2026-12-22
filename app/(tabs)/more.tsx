@@ -15,8 +15,8 @@ const items = [
   ["Friends", "contacts", "/friends"],
   ["Activity", "bars", "/activity"],
   ["Invites", "mail", "/invites"],
-  ["Search", "search1", "/search"],
-  ["Notifications", "bells", "/notifications"],
+  ["Search", "search", "/search"],
+  ["Notifications", "bell", "/notifications"],
   ["Settings", "setting", "/settings"],
 ] as const;
 

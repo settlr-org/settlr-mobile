@@ -40,7 +40,7 @@ export default function Account() {
               value={user?.has_password ? "Change password" : "Set a password"}
             />
           </Pressable>
-          <Row icon="questioncircleo" title="Help" value="Settlr support" />
+          <Row icon="question-circle" title="Help" value="Settlr support" />
         </View>
         <Pressable style={s.logout} onPress={leave}>
           <AntDesign name="logout" size={18} color={colors.coral} />

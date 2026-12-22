@@ -549,7 +549,7 @@ function RecurringPanel({
           method: "POST",
           body: JSON.stringify({
             name: newCategoryName.trim(),
-            icon: "repeat",
+            icon: "sync",
             color: colors.teal,
           }),
         });

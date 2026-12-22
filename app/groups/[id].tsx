@@ -36,7 +36,7 @@ import type {
   Settlement,
   Split,
 } from "../../src/types";
-import { labelize, money } from "../../src/types";
+import { labelize, money, shortDate } from "../../src/types";
 
 type Balances = {
   data: { user_id: string; amount: number }[];
@@ -245,10 +245,10 @@ export default function GroupDetail() {
                   {expense.description}
                 </Text>
                 <Text style={s.meta} numberOfLines={1}>
-                  {expense.expense_date} · paid by{" "}
-                  {names[expense.paid_by] || "Unknown"} ·{" "}
+                  {shortDate(expense.expense_date)} ·{" "}
+                  {names[expense.paid_by] || "Unknown"} paid ·{" "}
                   {expense.split_mode === "EQUAL"
-                    ? "Equal split"
+                    ? "Equal"
                     : labelize(expense.split_mode)}
                 </Text>
               </Pressable>
@@ -397,7 +397,7 @@ export default function GroupDetail() {
             })}
             {!debts.length ? (
               <Empty
-                icon="checkcircleo"
+                icon="check-circle"
                 title="All settled"
                 text="No repayments are needed. Everyone is even."
               />
