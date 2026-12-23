@@ -9,6 +9,7 @@ import {
   ConfirmAction,
   ErrorNotice,
   Field,
+  FormActions,
   Loading,
   PageTitle,
   Screen,
@@ -178,7 +179,22 @@ export default function PlannedEdit() {
     );
 
   return (
-    <Screen>
+    <Screen
+      footer={
+        <FormActions
+          error={error}
+          onCancel={() => router.back()}
+          primary={
+            <Button
+              label={busy ? "Saving…" : id ? "Save changes" : "Create plan"}
+              disabled={busy || !accounts.length}
+              onPress={() => void save()}
+              testID="plan-submit"
+            />
+          }
+        />
+      }
+    >
       <PageTitle
         back
         eyebrow="WALLET"
@@ -326,14 +342,6 @@ export default function PlannedEdit() {
             />
           </View>
         ) : null}
-        {error ? <ErrorNotice message={error} /> : null}
-        <Button
-          label={busy ? "Saving…" : id ? "Save changes" : "Create plan"}
-          disabled={busy || !accounts.length}
-          onPress={() => void save()}
-          testID="plan-submit"
-        />
-        <Button label="Cancel" secondary onPress={() => router.back()} />
       </Card>
       {id ? (
         <Card>

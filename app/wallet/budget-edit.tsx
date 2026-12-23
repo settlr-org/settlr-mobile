@@ -10,6 +10,7 @@ import {
   ConfirmAction,
   ErrorNotice,
   Field,
+  FormActions,
   Loading,
   PageTitle,
   Screen,
@@ -107,7 +108,22 @@ export default function BudgetEdit() {
     );
 
   return (
-    <Screen>
+    <Screen
+      footer={
+        <FormActions
+          error={error}
+          onCancel={() => router.back()}
+          primary={
+            <Button
+              label={busy ? "Saving…" : id ? "Save changes" : "Create budget"}
+              disabled={busy}
+              onPress={() => void save()}
+              testID="budget-submit"
+            />
+          }
+        />
+      }
+    >
       <PageTitle
         back
         eyebrow="WALLET"
@@ -175,14 +191,6 @@ export default function BudgetEdit() {
             </View>
           </>
         ) : null}
-        {error ? <ErrorNotice message={error} /> : null}
-        <Button
-          label={busy ? "Saving…" : id ? "Save changes" : "Create budget"}
-          disabled={busy}
-          onPress={() => void save()}
-          testID="budget-submit"
-        />
-        <Button label="Cancel" secondary onPress={() => router.back()} />
       </Card>
       {id ? (
         <Card>

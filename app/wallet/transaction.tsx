@@ -9,6 +9,7 @@ import {
   ConfirmAction,
   ErrorNotice,
   Field,
+  FormActions,
   Loading,
   PageTitle,
   Screen,
@@ -210,7 +211,24 @@ export default function TransactionEditor() {
   }));
 
   return (
-    <Screen>
+    <Screen
+      footer={
+        <FormActions
+          error={error}
+          onCancel={() => router.back()}
+          primary={
+            <Button
+              label={
+                busy ? "Saving…" : id ? "Save changes" : "Save transaction"
+              }
+              disabled={busy || !accounts.length}
+              onPress={() => void save()}
+              testID="txn-submit"
+            />
+          }
+        />
+      }
+    >
       <PageTitle
         back
         eyebrow="WALLET"
@@ -349,14 +367,6 @@ export default function TransactionEditor() {
             </View>
           </>
         ) : null}
-        {error ? <ErrorNotice message={error} /> : null}
-        <Button
-          label={busy ? "Saving…" : id ? "Save changes" : "Save transaction"}
-          disabled={busy || !accounts.length}
-          onPress={() => void save()}
-          testID="txn-submit"
-        />
-        <Button label="Cancel" secondary onPress={() => router.back()} />
       </Card>
       {id ? (
         <Card>

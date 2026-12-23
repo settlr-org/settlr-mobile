@@ -698,13 +698,13 @@ function RecurringPanel({
           />
         </>
       )}
+      {error ? <ErrorNotice message={error} /> : null}
       <Button
         testID="recurring-submit"
         label={busy ? "Creating…" : "Create schedule"}
         disabled={busy}
         onPress={() => void create()}
       />
-      {error ? <ErrorNotice message={error} /> : null}
     </Card>
   );
 }

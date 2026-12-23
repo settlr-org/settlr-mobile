@@ -1,11 +1,10 @@
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useMemo, useState } from "react";
-import { StyleSheet, Text } from "react-native";
+import { FlatList, RefreshControl, StyleSheet, Text, View } from "react-native";
 import { apiFetch } from "../../src/api";
 import { colors } from "../../src/theme";
 import {
   Button,
-  Card,
   Empty,
   ErrorNotice,
   Field,
@@ -49,6 +48,7 @@ export default function Ledger() {
   const [cursor, setCursor] = useState<string>();
   const [error, setError] = useState("");
   const [loadingMore, setLoadingMore] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
 
   const filters = useMemo(
     () => ({
@@ -101,16 +101,46 @@ export default function Ledger() {
   const categories = useMemo(() => byId(refs?.categories ?? []), [refs]);
   const hidden = refs?.settings.hide_balance;
 
-  const open = (entry: LedgerEntry) => {
+  const open = useCallback((entry: LedgerEntry) => {
     if (entry.kind === "TRANSACTION" && !entry.read_only)
       router.push(`/wallet/transaction?id=${entry.id}`);
     else if (entry.kind === "GROUP_EXPENSE" && entry.expense_id)
       router.push(`/expenses/${entry.expense_id}`);
     else if (entry.group_id) router.push(`/groups/${entry.group_id}`);
+  }, []);
+
+  const refresh = async () => {
+    setRefreshing(true);
+    try {
+      await Promise.all([reload(), load()]);
+    } finally {
+      setRefreshing(false);
+    }
   };
 
-  return (
-    <Screen>
+  // Rows are memoised so a page of 30 entries does not re-render on every keystroke.
+  const renderItem = useCallback(
+    ({ item }: { item: LedgerEntry }) => (
+      <View style={s.rowWrap}>
+        <EntryRow
+          entry={item}
+          accounts={accounts}
+          categories={categories}
+          accountId={accountId || undefined}
+          hidden={hidden}
+          onPress={
+            item.kind === "TRANSACTION" && item.read_only
+              ? undefined
+              : () => open(item)
+          }
+        />
+      </View>
+    ),
+    [accounts, categories, accountId, hidden, open],
+  );
+
+  const header = (
+    <View style={s.header}>
       <PageTitle
         back
         eyebrow="WALLET"
@@ -148,50 +178,102 @@ export default function Ledger() {
         placeholder="Title or notes"
         returnKeyType="search"
       />
-      <Card>
-        {!entries ? <Loading /> : null}
-        {entries && !entries.length ? (
-          <Empty
-            icon="profile"
-            title="Nothing here"
-            text="No entries match this month and filter."
+      <View style={s.capTop} />
+    </View>
+  );
+
+  const footer = (
+    <View style={s.capBottom}>
+      {cursor ? (
+        <Button
+          label={loadingMore ? "Loading…" : "Load more"}
+          secondary
+          disabled={loadingMore}
+          onPress={() => void loadMore()}
+          testID="ledger-more"
+        />
+      ) : null}
+      {entries?.length ? (
+        <Text style={s.count}>
+          {entries.length} {entries.length === 1 ? "entry" : "entries"} shown
+        </Text>
+      ) : null}
+    </View>
+  );
+
+  return (
+    <Screen scroll={false}>
+      <FlatList
+        data={entries ?? []}
+        keyExtractor={(entry) => entry.id}
+        renderItem={renderItem}
+        ListHeaderComponent={header}
+        ListFooterComponent={footer}
+        ListEmptyComponent={
+          <View style={s.rowWrap}>
+            {!entries ? (
+              <Loading />
+            ) : (
+              <Empty
+                icon="profile"
+                title="Nothing here"
+                text="No entries match this month and filter."
+              />
+            )}
+          </View>
+        }
+        onEndReached={() => void loadMore()}
+        onEndReachedThreshold={0.4}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => void refresh()}
+            tintColor={colors.teal}
+            colors={[colors.teal]}
           />
-        ) : null}
-        {entries?.map((entry) => (
-          <EntryRow
-            key={entry.id}
-            entry={entry}
-            accounts={accounts}
-            categories={categories}
-            accountId={accountId || undefined}
-            hidden={hidden}
-            onPress={
-              entry.kind === "TRANSACTION" && entry.read_only
-                ? undefined
-                : () => open(entry)
-            }
-          />
-        ))}
-        {cursor ? (
-          <Button
-            label={loadingMore ? "Loading…" : "Load more"}
-            secondary
-            disabled={loadingMore}
-            onPress={() => void loadMore()}
-            testID="ledger-more"
-          />
-        ) : null}
-        {entries?.length ? (
-          <Text style={s.count}>
-            {entries.length} {entries.length === 1 ? "entry" : "entries"} shown
-          </Text>
-        ) : null}
-      </Card>
+        }
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={s.list}
+        testID="ledger-list"
+      />
     </Screen>
   );
 }
 
 const s = StyleSheet.create({
+  header: { gap: 8 },
+  list: { paddingBottom: 24 },
+  rowWrap: {
+    backgroundColor: colors.white,
+    paddingHorizontal: 14,
+    borderLeftWidth: 1,
+    borderRightWidth: 1,
+    borderColor: colors.line,
+  },
+  capTop: {
+    height: 10,
+    marginTop: 4,
+    backgroundColor: colors.white,
+    borderWidth: 1,
+    borderBottomWidth: 0,
+    borderColor: colors.line,
+    borderTopLeftRadius: 16,
+    borderTopRightRadius: 16,
+  },
+  capBottom: {
+    backgroundColor: colors.white,
+    paddingHorizontal: 14,
+    paddingTop: 6,
+    paddingBottom: 12,
+    gap: 8,
+    borderWidth: 1,
+    borderTopWidth: 0,
+    borderColor: colors.line,
+    borderBottomLeftRadius: 16,
+    borderBottomRightRadius: 16,
+  },
   count: {
     color: colors.muted,
     fontSize: 11,

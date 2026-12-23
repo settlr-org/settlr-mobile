@@ -7,6 +7,7 @@ import {
   Modal,
   Platform,
   Pressable,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
@@ -20,11 +21,29 @@ import { colors, radius, shadow, space, type } from "./theme";
 export function Screen({
   children,
   scroll = true,
+  footer,
+  onRefresh,
 }: {
   children: ReactNode;
   scroll?: boolean;
+  /** Sticky actions above the home indicator: the primary action stays in the thumb zone. */
+  footer?: ReactNode;
+  /** Pull-to-refresh for data screens. */
+  onRefresh?: () => Promise<void> | void;
 }) {
-  const body = <View style={styles.page}>{children}</View>;
+  const [refreshing, setRefreshing] = useState(false);
+  const refresh = async () => {
+    if (!onRefresh) return;
+    setRefreshing(true);
+    try {
+      await onRefresh();
+    } finally {
+      setRefreshing(false);
+    }
+  };
+  const body = (
+    <View style={[styles.page, !scroll && styles.pageFill]}>{children}</View>
+  );
   return (
     <SafeAreaView style={styles.safe} edges={["top", "bottom"]}>
       <KeyboardAvoidingView
@@ -37,12 +56,23 @@ export function Screen({
             keyboardShouldPersistTaps="handled"
             keyboardDismissMode="on-drag"
             showsVerticalScrollIndicator={false}
+            refreshControl={
+              onRefresh ? (
+                <RefreshControl
+                  refreshing={refreshing}
+                  onRefresh={() => void refresh()}
+                  tintColor={colors.teal}
+                  colors={[colors.teal]}
+                />
+              ) : undefined
+            }
           >
             {body}
           </ScrollView>
         ) : (
           body
         )}
+        {footer ? <View style={styles.footer}>{footer}</View> : null}
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
@@ -99,6 +129,29 @@ export function PageTitle({
       </View>
       {action ? <View style={styles.titleAction}>{action}</View> : null}
     </View>
+  );
+}
+
+/** Cancel on the left, the primary action on the right, with any error just above them. */
+export function FormActions({
+  error,
+  primary,
+  onCancel,
+}: {
+  error?: string;
+  primary: ReactNode;
+  onCancel: () => void;
+}) {
+  return (
+    <>
+      {error ? <ErrorNotice message={error} /> : null}
+      <View style={styles.footerRow}>
+        <View style={{ flex: 1 }}>
+          <Button label="Cancel" secondary onPress={onCancel} />
+        </View>
+        <View style={{ flex: 2 }}>{primary}</View>
+      </View>
+    </>
   );
 }
 
@@ -342,6 +395,17 @@ export const styles = StyleSheet.create({
   keyboardSafe: { flex: 1 },
   scroll: { paddingBottom: 72 },
   page: { padding: space.md, gap: space.sm },
+  pageFill: { flex: 1 },
+  footerRow: { flexDirection: "row", alignItems: "center", gap: 10 },
+  footer: {
+    gap: 8,
+    paddingHorizontal: space.md,
+    paddingTop: 10,
+    paddingBottom: 6,
+    borderTopWidth: 1,
+    borderTopColor: colors.line,
+    backgroundColor: colors.cream,
+  },
   titleRow: {
     flexDirection: "row",
     alignItems: "flex-start",
@@ -350,8 +414,8 @@ export const styles = StyleSheet.create({
   },
   titleAction: { marginLeft: space.sm, alignSelf: "flex-start", paddingTop: 2 },
   backButton: {
-    width: 40,
-    height: 40,
+    width: 44,
+    height: 44,
     borderRadius: 12,
     borderWidth: 1,
     borderColor: colors.line,
@@ -495,7 +559,7 @@ export const styles = StyleSheet.create({
     alignSelf: "flex-start",
     paddingVertical: 4,
     paddingHorizontal: 2,
-    minHeight: 28,
+    minHeight: 44,
     justifyContent: "center",
   },
   backdrop: {

@@ -96,7 +96,7 @@ export default function Wallet() {
   const upcoming = overview?.upcoming ?? [];
 
   return (
-    <Screen>
+    <Screen onRefresh={refresh}>
       <PageTitle
         eyebrow="WALLET"
         title="Wallet"

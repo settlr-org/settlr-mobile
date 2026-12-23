@@ -8,8 +8,8 @@ import { colors } from "../../src/theme";
 import {
   Button,
   Card,
-  ErrorNotice,
   Field,
+  FormActions,
   Loading,
   PageTitle,
   Screen,
@@ -112,7 +112,22 @@ export default function LoanEdit() {
   const accounts = (refs?.accounts ?? []).filter((a) => !a.archived);
 
   return (
-    <Screen>
+    <Screen
+      footer={
+        <FormActions
+          error={error}
+          onCancel={() => router.back()}
+          primary={
+            <Button
+              label={busy ? "Saving…" : id ? "Save changes" : "Create loan"}
+              disabled={busy}
+              onPress={() => void save()}
+              testID="loan-submit"
+            />
+          }
+        />
+      }
+    >
       <PageTitle
         back
         eyebrow="WALLET"
@@ -207,14 +222,6 @@ export default function LoanEdit() {
           placeholder="Optional"
           multiline
         />
-        {error ? <ErrorNotice message={error} /> : null}
-        <Button
-          label={busy ? "Saving…" : id ? "Save changes" : "Create loan"}
-          disabled={busy}
-          onPress={() => void save()}
-          testID="loan-submit"
-        />
-        <Button label="Cancel" secondary onPress={() => router.back()} />
       </Card>
     </Screen>
   );

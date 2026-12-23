@@ -19,3 +19,10 @@ eas build --platform ios --profile preview              # the real check; runs o
 ```
 
 `ios/` is generated and ignored by git. The prebuild has been verified on Linux with Node 26; the EAS iOS build itself must be run from an account with Apple credentials.
+
+## Screen conventions
+
+- Build screens on `Screen` from `src/ui.tsx`. Pass `footer` for the primary action of a form (Cancel left, Save right) so it stays in the thumb zone above the home indicator, and `onRefresh` on data screens to get pull-to-refresh.
+- Tappable controls are at least 44pt tall (buttons, chips, period arrows, the back chevron) with 8pt or more between neighbours.
+- Long lists (the ledger) use a `FlatList` with a memoised `renderItem` and `onEndReached`; short lists can stay inside the scrolling `Screen`.
+- Render an `ErrorNotice` above the button that triggers it, never below, so validation stays visible when the button sits at the bottom of the screen.

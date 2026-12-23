@@ -193,18 +193,6 @@ export default function Home() {
             primary
           />
           <Quick
-            href="/(tabs)/groups"
-            icon="team"
-            label="View groups"
-            hint={`${groupCount} ledger${groupCount === 1 ? "" : "s"}`}
-          />
-          <Quick
-            href="/(tabs)/groups?new=1"
-            icon="plus-circle"
-            label="New group"
-            hint="Home · Trip"
-          />
-          <Quick
             href="/(tabs)/wallet"
             icon="wallet"
             label="Wallet"
@@ -221,7 +209,7 @@ export default function Home() {
           </Link>
         </View>
         {activity.length ? (
-          activity.slice(0, 5).map((ev) => (
+          activity.slice(0, 3).map((ev) => (
             <View key={ev.id} style={s.activityRow} accessible>
               <View style={s.activityIcon}>
                 <AntDesign

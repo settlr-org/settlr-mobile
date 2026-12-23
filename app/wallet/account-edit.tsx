@@ -8,8 +8,8 @@ import { colors } from "../../src/theme";
 import {
   Button,
   Card,
-  ErrorNotice,
   Field,
+  FormActions,
   Loading,
   PageTitle,
   Screen,
@@ -103,7 +103,22 @@ export default function AccountEdit() {
     );
 
   return (
-    <Screen>
+    <Screen
+      footer={
+        <FormActions
+          error={error}
+          onCancel={() => router.back()}
+          primary={
+            <Button
+              label={busy ? "Saving…" : id ? "Save changes" : "Create account"}
+              disabled={busy}
+              onPress={() => void save()}
+              testID="account-submit"
+            />
+          }
+        />
+      }
+    >
       <PageTitle
         back
         eyebrow="WALLET"
@@ -207,14 +222,6 @@ export default function AccountEdit() {
             testID="account-default"
           />
         </View>
-        {error ? <ErrorNotice message={error} /> : null}
-        <Button
-          label={busy ? "Saving…" : id ? "Save changes" : "Create account"}
-          disabled={busy}
-          onPress={() => void save()}
-          testID="account-submit"
-        />
-        <Button label="Cancel" secondary onPress={() => router.back()} />
       </Card>
     </Screen>
   );
