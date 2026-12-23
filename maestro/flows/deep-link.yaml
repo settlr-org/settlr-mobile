@@ -8,7 +8,7 @@ appId: com.settlr.app
 # `launchApp` restarts Android even with persisted state. Wait for SecureStore
 # restoration and Expo Router hydration before handing it an intent.
 - extendedWaitUntil:
-    visible: "Overview"
+    visible: "Home"
     timeout: 10000
 - openLink: "settlr://groups"
 - extendedWaitUntil:

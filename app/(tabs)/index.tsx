@@ -119,7 +119,7 @@ export default function Home() {
         <View style={s.header}>
           <View style={{ flex: 1, minWidth: 0 }}>
             <Text style={s.eyebrow}>SETTLR WORKSPACE</Text>
-            <Text style={s.title}>Overview</Text>
+            <Text style={s.title}>Home</Text>
             <Text style={s.subtle} numberOfLines={1}>
               Track who owes whom, clearly.
             </Text>
@@ -141,7 +141,7 @@ export default function Home() {
         ) : null}
         <View style={s.hero} accessible accessibilityRole="header">
           <View style={s.heroTop}>
-            <Text style={s.heroLabel}>NET BALANCE</Text>
+            <Text style={s.heroLabel}>NET POSITION</Text>
             <View style={[s.heroIcon, { backgroundColor: colors.teal }]}>
               <AntDesign name="wallet" size={18} color={colors.white} />
             </View>
@@ -205,10 +205,10 @@ export default function Home() {
             hint="Home · Trip"
           />
           <Quick
-            href="/(tabs)/groups"
-            icon="swap"
-            label="Settle up"
-            hint="Pay back"
+            href="/(tabs)/wallet"
+            icon="wallet"
+            label="Wallet"
+            hint="Accounts · budgets"
           />
         </View>
 
@@ -241,7 +241,8 @@ export default function Home() {
                   {ev.payload?.description || readableType(ev.type)}
                 </Text>
                 <Text style={s.cardSubtitle} numberOfLines={1}>
-                  {readableType(ev.type)} · {shortDate(ev.created_at)}
+                  {ev.payload?.description ? `${readableType(ev.type)} · ` : ""}
+                  {shortDate(ev.created_at)}
                 </Text>
               </View>
             </View>
@@ -303,7 +304,7 @@ function Quick({
   hint,
   primary,
 }: {
-  href: "/add" | "/(tabs)/groups" | "/(tabs)/groups?new=1" | "/(tabs)/groups";
+  href: "/add" | "/(tabs)/groups" | "/(tabs)/groups?new=1" | "/(tabs)/wallet";
   icon: string;
   label: string;
   hint?: string;

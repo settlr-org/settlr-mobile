@@ -59,7 +59,7 @@ appId: com.settlr.app
 - tapOn:
     id: "auth-submit"
 - extendedWaitUntil:
-    visible: "Overview"
+    visible: "Home"
     timeout: 15000
 - assertVisible: "Home"
 - takeScreenshot: 07-home-overview
@@ -84,7 +84,7 @@ appId: com.settlr.app
 - tapOn:
     point: "10%,10%"
 - extendedWaitUntil:
-    visible: "Overview"
+    visible: "Home"
     timeout: 5000
 - takeScreenshot: 12b-home-after-expense-back
 - tapOn: "View groups"
@@ -94,7 +94,7 @@ appId: com.settlr.app
 - takeScreenshot: 13-home-view-groups
 - tapOn: "Home"
 - extendedWaitUntil:
-    visible: "Overview"
+    visible: "Home"
     timeout: 5000
 - tapOn: "New group"
 - extendedWaitUntil:
@@ -109,7 +109,7 @@ appId: com.settlr.app
 - takeScreenshot: 14b-home-new-group-closed
 - tapOn: "Home"
 - extendedWaitUntil:
-    visible: "Overview"
+    visible: "Home"
     timeout: 5000
 
 # ──────────────────────────────────────────────────────────────

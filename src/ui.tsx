@@ -1,4 +1,5 @@
 import AntDesign from "@expo/vector-icons/AntDesign";
+import { router } from "expo-router";
 import { ReactNode, useState } from "react";
 import {
   ActivityIndicator,
@@ -53,15 +54,32 @@ export function PageTitle({
   description,
   action,
   titleNumberOfLines,
+  back,
 }: {
   eyebrow?: string;
   title: string;
   description?: string;
   action?: ReactNode;
   titleNumberOfLines?: number;
+  /** Shows a back chevron; use on stack screens that have no tab bar. */
+  back?: boolean;
 }) {
   return (
     <View style={styles.titleRow} accessibilityRole="header">
+      {back ? (
+        <Pressable
+          onPress={() =>
+            router.canGoBack() ? router.back() : router.replace("/")
+          }
+          accessibilityRole="button"
+          accessibilityLabel="Back"
+          hitSlop={8}
+          style={styles.backButton}
+          testID="page-back"
+        >
+          <AntDesign name="left" size={16} color={colors.ink} />
+        </Pressable>
+      ) : null}
       <View style={{ flex: 1, minWidth: 0 }}>
         <Text style={styles.eyebrow} accessibilityLabel={eyebrow || "SETTLR"}>
           {eyebrow || "SETTLR"}
@@ -331,6 +349,17 @@ export const styles = StyleSheet.create({
     marginBottom: 2,
   },
   titleAction: { marginLeft: space.sm, alignSelf: "flex-start", paddingTop: 2 },
+  backButton: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: colors.line,
+    backgroundColor: colors.paper,
+    alignItems: "center",
+    justifyContent: "center",
+    marginRight: 2,
+  },
   eyebrow: {
     fontSize: 10,
     fontWeight: "800",

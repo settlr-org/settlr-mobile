@@ -21,7 +21,7 @@ appId: com.settlr.app
 - tapOn:
     id: "auth-submit"
 - extendedWaitUntil:
-    visible: "Overview"
+    visible: "Home"
     timeout: 15000
 - takeScreenshot: 02-heavy-overview
 - assertVisible: "NET BALANCE"

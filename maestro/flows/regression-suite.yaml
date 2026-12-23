@@ -12,6 +12,7 @@ appId: com.settlr.app
 - runFlow: group-management.yaml
 - runFlow: keyboard-safe-forms.yaml
 - runFlow: personal.yaml
+- runFlow: wallet.yaml
 - runFlow: friends.yaml
 - runFlow: deep-link.yaml
 - runFlow: advanced-financial.yaml

@@ -1,0 +1,144 @@
+appId: com.settlr.app
+---
+# Wallet — create an account, record a transaction, find it in the ledger,
+# then set a budget. Runs after personal.yaml so the user has a category.
+- launchApp:
+    clearState: false
+- tapOn:
+    id: "tab-wallet"
+- extendedWaitUntil:
+    visible: "Wallet"
+    timeout: 10000
+# New account
+- tapOn:
+    id: "wallet-new-account"
+- assertVisible: "New account"
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: "account-submit"
+    direction: DOWN
+    timeout: 5000
+- tapOn:
+    id: "account-submit"
+- assertVisible: "Give the account a name."
+- tapOn:
+    id: "account-name"
+- inputText: "Maestro Cash ${MAESTRO_RUN_ID}"
+- tapOn:
+    id: "account-initial"
+- inputText: "500"
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: "account-submit"
+    direction: DOWN
+    timeout: 5000
+- tapOn:
+    id: "account-submit"
+- extendedWaitUntil:
+    visible: "Maestro Cash.*"
+    timeout: 10000
+# Transaction
+- scrollUntilVisible:
+    element:
+      id: "wallet-add-transaction"
+    direction: DOWN
+    timeout: 5000
+- tapOn:
+    id: "wallet-add-transaction"
+- assertVisible: "New transaction"
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: "txn-submit"
+    direction: DOWN
+    timeout: 5000
+- tapOn:
+    id: "txn-submit"
+- assertVisible: "Enter an amount greater than zero."
+- tapOn:
+    id: "txn-amount"
+- inputText: "40+2.5"
+- tapOn:
+    id: "txn-title"
+- inputText: "Maestro Groceries ${MAESTRO_RUN_ID}"
+- hideKeyboard
+- tapOn: "Maestro Cash.*"
+- scrollUntilVisible:
+    element:
+      id: "txn-submit"
+    direction: DOWN
+    timeout: 5000
+- tapOn:
+    id: "txn-submit"
+- extendedWaitUntil:
+    visible: "Wallet"
+    timeout: 10000
+# Ledger shows it
+- scrollUntilVisible:
+    element:
+      id: "wallet-nav-ledger"
+    direction: DOWN
+    timeout: 5000
+- tapOn:
+    id: "wallet-nav-ledger"
+- extendedWaitUntil:
+    visible: "Maestro Groceries.*"
+    timeout: 10000
+- assertVisible: ".*42.50"
+- tapOn:
+    id: "ledger-search"
+- inputText: "nothing-matches-${MAESTRO_RUN_ID}"
+- hideKeyboard
+- extendedWaitUntil:
+    visible: "Nothing here"
+    timeout: 10000
+- tapOn:
+    id: "page-back"
+# Budget
+- scrollUntilVisible:
+    element:
+      id: "wallet-nav-budgets"
+    direction: DOWN
+    timeout: 5000
+- tapOn:
+    id: "wallet-nav-budgets"
+- extendedWaitUntil:
+    visible: "Budgets"
+    timeout: 10000
+- tapOn:
+    id: "budget-new"
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: "budget-submit"
+    direction: DOWN
+    timeout: 5000
+- tapOn:
+    id: "budget-submit"
+- assertVisible: "Give the budget a name."
+- scrollUntilVisible:
+    element:
+      id: "budget-name"
+    direction: UP
+    timeout: 5000
+- tapOn:
+    id: "budget-name"
+- inputText: "Maestro Budget ${MAESTRO_RUN_ID}"
+- tapOn:
+    id: "budget-amount"
+- inputText: "100"
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: "budget-submit"
+    direction: DOWN
+    timeout: 5000
+- tapOn:
+    id: "budget-submit"
+- extendedWaitUntil:
+    visible: "Maestro Budget.*"
+    timeout: 10000
+- tapOn:
+    id: "page-back"

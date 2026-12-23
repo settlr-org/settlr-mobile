@@ -16,6 +16,8 @@ export default function TabsLayout() {
   const insets = useSafeAreaInsets();
   const { user } = useSession();
   const pathname = usePathname();
+  // The add-expense FAB belongs on the ledgers, not on hubs like More or Friends.
+  const showFab = !/\/(more|friends|activity)$/.test(pathname);
   const [unread, setUnread] = useState(0);
   const fetchUnread = useCallback(async () => {
     if (!user) return;
@@ -78,6 +80,16 @@ export default function TabsLayout() {
           }}
         />
         <Tabs.Screen
+          name="wallet"
+          options={{
+            title: "Wallet",
+            tabBarIcon: ({ color }) => (
+              <AntDesign name="wallet" color={iconColor(color)} size={22} />
+            ),
+            tabBarButtonTestID: "tab-wallet",
+          }}
+        />
+        <Tabs.Screen
           name="personal"
           options={{
             title: "Personal",
@@ -137,42 +149,38 @@ export default function TabsLayout() {
             href: null,
           }}
         />
-        <Tabs.Screen
-          name="account"
-          options={{
-            href: null,
-          }}
-        />
       </Tabs>
-      <Pressable
-        testID="fab-add"
-        onPress={() => router.push("/add")}
-        accessibilityRole="button"
-        accessibilityLabel="Add expense"
-        accessibilityHint="Create a new shared or personal expense"
-        hitSlop={8}
-        style={({ pressed }) => ({
-          position: "absolute",
-          bottom: 72 + insets.bottom,
-          right: 16,
-          width: 48,
-          height: 48,
-          borderRadius: 16,
-          backgroundColor: colors.teal,
-          alignItems: "center",
-          justifyContent: "center",
-          shadowColor: colors.ink,
-          shadowOpacity: pressed ? 0.12 : 0.15,
-          shadowRadius: 10,
-          shadowOffset: { width: 0, height: 3 },
-          elevation: 4,
-          borderWidth: 1,
-          borderColor: colors.onPrimaryBorder,
-          opacity: pressed ? 0.96 : 1,
-        })}
-      >
-        <AntDesign name="plus" size={22} color={colors.white} />
-      </Pressable>
+      {showFab ? (
+        <Pressable
+          testID="fab-add"
+          onPress={() => router.push("/add")}
+          accessibilityRole="button"
+          accessibilityLabel="Add expense"
+          accessibilityHint="Create a new shared or personal expense"
+          hitSlop={8}
+          style={({ pressed }) => ({
+            position: "absolute",
+            bottom: 72 + insets.bottom,
+            right: 16,
+            width: 48,
+            height: 48,
+            borderRadius: 16,
+            backgroundColor: colors.teal,
+            alignItems: "center",
+            justifyContent: "center",
+            shadowColor: colors.ink,
+            shadowOpacity: pressed ? 0.12 : 0.15,
+            shadowRadius: 10,
+            shadowOffset: { width: 0, height: 3 },
+            elevation: 4,
+            borderWidth: 1,
+            borderColor: colors.onPrimaryBorder,
+            opacity: pressed ? 0.96 : 1,
+          })}
+        >
+          <AntDesign name="plus" size={22} color={colors.white} />
+        </Pressable>
+      ) : null}
     </View>
   );
 }
