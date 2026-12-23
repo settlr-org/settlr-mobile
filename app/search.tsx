@@ -52,6 +52,7 @@ export default function Search() {
   return (
     <Screen>
       <PageTitle
+        back
         eyebrow="FIND ANYTHING"
         title="Search"
         description="People, groups, and expenses in one place."

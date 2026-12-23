@@ -132,6 +132,7 @@ export default function Settings() {
   return (
     <Screen>
       <PageTitle
+        back
         eyebrow="SETTINGS"
         title="Your account"
         description="Profile, security, preferences, and data."

@@ -103,6 +103,7 @@ export default function Invites() {
         contentContainerStyle={s.page}
       >
         <PageTitle
+          back
           eyebrow="BRING PEOPLE IN"
           title="Invitations"
           description="Invite accepted friends and keep pending group invitations together."

@@ -108,7 +108,9 @@ export default function Activity() {
                     <Text style={s.name} numberOfLines={2}>
                       {e.payload?.description || readableType(e.type)}
                     </Text>
-                    <Text style={s.detail}>{readableType(e.type)}</Text>
+                    {e.payload?.description ? (
+                      <Text style={s.detail}>{readableType(e.type)}</Text>
+                    ) : null}
                   </View>
                 </View>
               ))}

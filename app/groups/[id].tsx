@@ -132,6 +132,7 @@ export default function GroupDetail() {
   return (
     <Screen>
       <PageTitle
+        back
         eyebrow="SHARED LEDGER"
         title={group.name}
         titleNumberOfLines={1}

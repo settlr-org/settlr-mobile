@@ -439,7 +439,7 @@ function ExpenseEditor({
           style={{ flex: 1, width: "100%" }}
         >
           <ScrollView
-            contentContainerStyle={{ padding: 16 }}
+            contentContainerStyle={{ padding: 16, paddingBottom: 96 }}
             keyboardShouldPersistTaps="handled"
             keyboardDismissMode="on-drag"
             showsVerticalScrollIndicator={false}
@@ -820,7 +820,7 @@ const local = StyleSheet.create({
   },
   meta: { color: colors.muted, fontSize: 11, lineHeight: 14 },
   amount: {
-    color: colors.teal,
+    color: colors.ink,
     fontSize: 13,
     fontWeight: "800",
     flexShrink: 0,

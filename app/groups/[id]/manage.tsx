@@ -197,6 +197,7 @@ export default function GroupManage() {
   return (
     <Screen>
       <PageTitle
+        back
         eyebrow="GROUP CONTROL ROOM"
         title={group?.name || "Group settings"}
         description="Manage this shared ledger."
@@ -334,7 +335,7 @@ export default function GroupManage() {
           <View style={s.row} key={member.id}>
             <View style={{ flex: 1 }}>
               <Text style={s.item}>{member.name}</Text>
-              <Text style={s.meta}>{member.role}</Text>
+              <Text style={s.meta}>{labelize(member.role)}</Text>
             </View>
             {admin && member.id !== user?.id && member.role !== "OWNER" ? (
               <View style={s.memberActions}>

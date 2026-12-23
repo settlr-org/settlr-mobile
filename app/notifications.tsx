@@ -56,12 +56,17 @@ export default function Notifications() {
   return (
     <Screen>
       <PageTitle
+        back
         eyebrow="INBOX"
         title="Notifications"
         description="Invites, expenses, settlements, and requests."
         action={
           unread ? (
-            <Button label="Read all" secondary onPress={() => void read()} />
+            <Button
+              label="Mark all read"
+              secondary
+              onPress={() => void read()}
+            />
           ) : undefined
         }
       />

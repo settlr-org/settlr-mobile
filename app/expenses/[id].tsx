@@ -36,7 +36,7 @@ import type {
   Group,
   Member,
 } from "../../src/types";
-import { initials, money } from "../../src/types";
+import { initials, labelize, money } from "../../src/types";
 
 export default function ExpenseDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -108,6 +108,7 @@ export default function ExpenseDetail() {
   return (
     <Screen>
       <PageTitle
+        back
         eyebrow={group.name}
         title={expense.description}
         description={`${new Date(
@@ -142,7 +143,9 @@ export default function ExpenseDetail() {
           Paid by {paidByName} {categoryName ? `· ${categoryName}` : ""}
         </Text>
         <Text style={s.summaryHelp}>
-          Split details explain each person’s share.
+          {expense.split_mode === "EQUAL" && expense.splits?.length
+            ? `Equal split · ${money(Math.round(expense.amount / expense.splits.length), expense.currency)} each`
+            : `${labelize(expense.split_mode)} split`}
         </Text>
       </Card>
 
