@@ -121,6 +121,7 @@ export function Button({
   full = false,
   testID,
   style,
+  accessibilityLabel,
 }: {
   label: string;
   onPress: () => void;
@@ -132,6 +133,8 @@ export function Button({
   full?: boolean;
   testID?: string;
   style?: StyleProp<ViewStyle>;
+  /** Spoken name when the label repeats on screen, e.g. "Accept Asha". */
+  accessibilityLabel?: string;
 }) {
   const s = useStyles();
   const { colors } = useTheme();
@@ -156,7 +159,7 @@ export function Button({
       onPress={onPress}
       disabled={off}
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityLabel={accessibilityLabel ?? label}
       accessibilityState={{ disabled: off, busy: loading }}
       hitSlop={4}
       testID={testID}

@@ -11,6 +11,7 @@ export {
   shadow,
   space,
   type,
+  useReducedMotion,
   useTheme,
 } from "./theme";
 export type { Palette, Scheme } from "./theme";

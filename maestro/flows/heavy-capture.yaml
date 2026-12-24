@@ -89,7 +89,8 @@ appId: com.settlr.app
 - tapOn:
     id: "tab-more"
 - extendedWaitUntil:
-    visible: "Everything else.*"
+    visible:
+      id: "more-friends"
     timeout: 5000
 - takeScreenshot: 40-heavy-more
 # Friends

@@ -5,7 +5,7 @@ import { Keyboard } from "react-native";
 import { apiFetch } from "../../src/api";
 import { useScreenData } from "../../src/screenData";
 import type { Category, PersonalExpense } from "../../src/types";
-import { money, shortDate } from "../../src/types";
+import { shortDate } from "../../src/types";
 import {
   Amount,
   AmountInput,
@@ -31,6 +31,7 @@ import {
   SkeletonRows,
   Stack,
   Stat,
+  formatAmount,
   useTheme,
   useToast,
 } from "../../src/ui";
@@ -152,20 +153,38 @@ export default function Personal() {
               label="Spent this month"
               onBand
               style={{ flex: 1 }}
-              value={money(stats?.total || 0, currency)}
+              value={
+                <Amount
+                  minor={stats?.total || 0}
+                  currency={currency}
+                  size="title"
+                  onBand
+                />
+              }
               hint={`${expenses.length} expense${expenses.length === 1 ? "" : "s"} · ${monthLabel}`}
             />
             <Stat
               label="Monthly budget"
               onBand
               style={{ flex: 1 }}
-              value={budget ? money(budget.amount, budget.currency) : "Not set"}
+              value={
+                budget ? (
+                  <Amount
+                    minor={budget.amount}
+                    currency={budget.currency}
+                    size="title"
+                    onBand
+                  />
+                ) : (
+                  "Not set"
+                )
+              }
               hint={
                 !budget
                   ? "Tap to set a budget"
                   : budgetPercent > 100
-                    ? `${money((stats?.total || 0) - budget.amount, budget.currency)} over`
-                    : `${budgetPercent}% used · ${money(budget.amount - (stats?.total || 0), budget.currency)} left`
+                    ? `${formatAmount((stats?.total || 0) - budget.amount, budget.currency)} over`
+                    : `${budgetPercent}% used · ${formatAmount(budget.amount - (stats?.total || 0), budget.currency)} left`
               }
             />
           </Stack>
@@ -243,7 +262,7 @@ export default function Personal() {
               }
               onPress={() => setEditor(expense)}
               chevron={false}
-              accessibilityLabel={`${expense.description}, ${money(expense.amount, expense.currency)}`}
+              accessibilityLabel={`${expense.description}, ${formatAmount(expense.amount, expense.currency)}`}
               testID={`personal-edit-${expense.id}`}
               last={i === expenses.length - 1}
             />

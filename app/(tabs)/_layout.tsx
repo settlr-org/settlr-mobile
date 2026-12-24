@@ -5,7 +5,7 @@ import { AppState, View, type ColorValue } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { apiFetch } from "../../src/api";
 import { useSession } from "../../src/session";
-import { Fab, space, useTheme } from "../../src/ui";
+import { Fab, radius, space, type, useTheme } from "../../src/ui";
 
 // RN 0.88 widens ColorValue to include null and processed (numeric) colours,
 // which the icon set does not accept. The tab bar always passes a string here.
@@ -26,8 +26,9 @@ export default function TabsLayout() {
   const { colors } = useTheme();
   const { user } = useSession();
   const pathname = usePathname();
-  // The Add button belongs on the ledgers, not on hubs like More or Activity.
-  const showFab = !/\/(more|friends|activity)$/.test(pathname);
+  // The Add button belongs on Home, Groups and Wallet, not on hubs like More,
+  // Activity or the screens that live under More.
+  const showFab = !/\/(more|friends|activity|personal)$/.test(pathname);
   const [unread, setUnread] = useState(0);
   const fetchUnread = useCallback(async () => {
     if (!user) return;
@@ -66,7 +67,11 @@ export default function TabsLayout() {
             borderTopColor: colors.divider,
           },
           tabBarItemStyle: { paddingVertical: 2 },
-          tabBarLabelStyle: { fontSize: 11, fontWeight: "600", marginTop: 2 },
+          tabBarLabelStyle: {
+            fontSize: type.caption.fontSize,
+            fontWeight: type.caption.fontWeight,
+            marginTop: 2,
+          },
           sceneStyle: { backgroundColor: colors.canvas },
         }}
       >
@@ -92,7 +97,7 @@ export default function TabsLayout() {
                         right: -6,
                         width: 9,
                         height: 9,
-                        borderRadius: 5,
+                        borderRadius: radius.pill,
                         backgroundColor: colors.negative,
                         borderWidth: 2,
                         borderColor: colors.surface,

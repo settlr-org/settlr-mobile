@@ -8,6 +8,7 @@ import {
   Avatar,
   Button,
   Card,
+  ChooserSheet,
   EmptyState,
   ErrorNotice,
   ErrorState,
@@ -17,7 +18,6 @@ import {
   PickerField,
   Screen,
   Section,
-  Sheet,
   SkeletonRows,
   Stack,
   useTheme,
@@ -274,53 +274,33 @@ export default function Invites() {
         />
       </Stack>
 
-      <Sheet
+      <ChooserSheet
         visible={picker === "group"}
         title="Choose a group"
+        options={groups.map((item) => ({
+          value: item.id,
+          label: item.name,
+          meta: item.currency,
+          leading: <Avatar name={item.name} uri={item.avatar_url} />,
+        }))}
+        value={groupId}
+        onChange={chooseGroup}
         onClose={() => setPicker(null)}
         testID="invite-group-sheet"
-      >
-        <Card flush>
-          {groups.map((item, i) => (
-            <ListRow
-              key={item.id}
-              leading={<Avatar name={item.name} uri={item.avatar_url} />}
-              title={item.name}
-              meta={item.currency}
-              selected={item.id === groupId}
-              chevron={false}
-              onPress={() => {
-                chooseGroup(item.id);
-                setPicker(null);
-              }}
-              last={i === groups.length - 1}
-            />
-          ))}
-        </Card>
-      </Sheet>
-      <Sheet
+      />
+      <ChooserSheet
         visible={picker === "friend"}
         title="Choose a friend"
+        options={friends.map((item) => ({
+          value: item.user_id,
+          label: item.name,
+          leading: <Avatar name={item.name} uri={item.avatar_url} />,
+        }))}
+        value={friendId}
+        onChange={chooseFriend}
         onClose={() => setPicker(null)}
         testID="invite-friend-sheet"
-      >
-        <Card flush>
-          {friends.map((item, i) => (
-            <ListRow
-              key={item.user_id}
-              leading={<Avatar name={item.name} uri={item.avatar_url} />}
-              title={item.name}
-              selected={item.user_id === friendId}
-              chevron={false}
-              onPress={() => {
-                chooseFriend(item.user_id);
-                setPicker(null);
-              }}
-              last={i === friends.length - 1}
-            />
-          ))}
-        </Card>
-      </Sheet>
+      />
     </Screen>
   );
 }

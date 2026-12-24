@@ -14,6 +14,7 @@ import {
   Screen,
   useKeyboardShown,
   Stack,
+  control,
   createStyles,
   radius,
   space,
@@ -33,7 +34,7 @@ const useStyles = createStyles((c) => ({
     justifyContent: "center",
     gap: space[3],
   },
-  logo: { width: 40, height: 40, borderRadius: radius.sm },
+  logo: { width: control.md, height: control.md, borderRadius: radius.sm },
   brand: { ...type.title, color: c.ink },
   tagline: {
     ...type.meta,

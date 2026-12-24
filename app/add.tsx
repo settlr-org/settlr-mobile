@@ -1,41 +1,35 @@
 import AntDesign from "@expo/vector-icons/AntDesign";
 import { router } from "expo-router";
 import { useEffect, useState } from "react";
-import { Keyboard, Text, View } from "react-native";
+import { View } from "react-native";
 import { apiFetch } from "../src/api";
-import { useSession } from "../src/session";
 import {
-  buildSplits,
-  type SplitMode,
-  splitDefaults,
-  toMinor,
-} from "../src/splits";
+  ExpenseFields,
+  idempotencyKey,
+  useExpenseForm,
+} from "../src/expenseForm";
+import { useSession } from "../src/session";
 import { shortDate } from "../src/types";
 import {
-  AmountInput,
   Avatar,
   Button,
   Card,
-  Chip,
-  ChipRow,
+  ChooserSheet,
   createStyles,
   EmptyState,
-  Field,
   FieldRow,
   FormActions,
   Header,
   Input,
-  LinkText,
   ListRow,
   PickerField,
   radius,
   Screen,
+  Section,
   Segmented,
   Sheet,
   SkeletonRows,
   space,
-  Stack,
-  type,
   useTheme,
 } from "../src/ui";
 
@@ -55,8 +49,6 @@ const useStyles = createStyles((c) => ({
     alignItems: "center",
     justifyContent: "center",
   },
-  help: { ...type.meta, color: c.muted },
-  summaryTitle: { ...type.heading, color: c.ink },
 }));
 
 export default function Add() {
@@ -67,22 +59,19 @@ export default function Add() {
   const [groupsLoading, setGroupsLoading] = useState(true);
   const [groupId, setGroupId] = useState("");
   const [members, setMembers] = useState<Member[]>([]);
-  const [payer, setPayer] = useState("");
-  const [participants, setParticipants] = useState<string[]>([]);
-  const [splitMode, setSplitMode] = useState<SplitMode>("EQUAL");
-  const [splitValues, setSplitValues] = useState<Record<string, string>>({});
-  const [description, setDescription] = useState("");
-  const [amount, setAmount] = useState("");
-  const [categoryId, setCategoryId] = useState("");
-  const [notes, setNotes] = useState("");
-  const [expenseDate, setExpenseDate] = useState(isoDay(new Date()));
   const [categories, setCategories] = useState<{ id: string; name: string }[]>(
     [],
   );
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [loadError, setLoadError] = useState("");
   const [kind, setKind] = useState<Kind>("shared");
   const [chooser, setChooser] = useState<Chooser>(null);
+  const form = useExpenseForm({
+    initial: { expenseDate: isoDay(new Date()) },
+    descriptionMessage: "Add a description for this expense.",
+    fallback: "Could not save expense.",
+    prefill: true,
+  });
+  const { patch } = form;
 
   useEffect(() => {
     apiFetch<{ data: Group[] }>("/api/v1/groups")
@@ -90,7 +79,7 @@ export default function Add() {
         setGroups(r.data);
         setGroupId(r.data[0]?.id || "");
       })
-      .catch((e) => setError(e.message))
+      .catch((e) => setLoadError(e.message))
       .finally(() => setGroupsLoading(false));
   }, []);
 
@@ -105,72 +94,20 @@ export default function Add() {
       apiFetch<{ data: Member[] }>(`/api/v1/groups/${groupId}/members`)
         .then((r) => {
           setMembers(r.data);
-          setParticipants(r.data.map((m) => m.id));
-          setPayer(user?.id || r.data[0]?.id || "");
+          patch({
+            participants: r.data.map((m) => m.id),
+            payer: user?.id || r.data[0]?.id || "",
+          });
         })
-        .catch((e) => setError(e.message));
-  }, [groupId, user?.id]);
+        .catch((e) => setLoadError(e.message));
+  }, [groupId, user?.id, patch]);
 
   const group = groups.find((g) => g.id === groupId);
   const currency = group?.currency || "NPR";
-  const cents = toMinor(amount);
-  const perPerson =
-    participants.length && Number.isFinite(cents) && cents > 0
-      ? (cents / participants.length / 100).toFixed(2)
-      : null;
-  const splitTitle =
-    splitMode === "EQUAL"
-      ? "Split equally"
-      : splitMode === "EXACT"
-        ? "Split exact amounts"
-        : splitMode === "PERCENTAGE"
-          ? "Split by percentage"
-          : "Split by shares";
   const memberName = (id: string) =>
     id === user?.id
       ? "You"
       : members.find((item) => item.id === id)?.name || "Member";
-
-  useEffect(() => {
-    if (participants.length < 2 && splitMode !== "EQUAL") {
-      setSplitMode("EQUAL");
-      setSplitValues({});
-    }
-  }, [participants.length, splitMode]);
-
-  const changeSplitMode = (mode: SplitMode) => {
-    if (participants.length < 2 && mode !== "EQUAL") return;
-    setSplitMode(mode);
-    setSplitValues(splitDefaults(mode, participants, cents));
-    setError("");
-  };
-
-  const toggleParticipant = (id: string) => {
-    const next = participants.includes(id)
-      ? participants.filter((item) => item !== id)
-      : [...participants, id];
-    setParticipants(next);
-    if (splitMode !== "EQUAL") {
-      setSplitValues((current) => ({
-        ...splitDefaults(
-          splitMode,
-          next.filter((item) => !current[item]),
-          cents,
-        ),
-        ...Object.fromEntries(
-          Object.entries(current).filter(([item]) => next.includes(item)),
-        ),
-      }));
-    }
-  };
-
-  const selectEveryone = () => {
-    const everyone = members.map((member) => member.id);
-    setParticipants(everyone);
-    if (splitMode !== "EQUAL") {
-      setSplitValues(splitDefaults(splitMode, everyone, cents));
-    }
-  };
 
   const changeKind = (next: Kind) => {
     if (next === "personal") {
@@ -184,62 +121,21 @@ export default function Add() {
     setKind(next);
   };
 
-  const save = async () => {
-    if (busy) return;
-    if (!description.trim()) {
-      setError("Add a description for this expense.");
-      return;
-    }
-    if (!Number.isFinite(cents) || cents <= 0) {
-      setError("Enter an amount greater than 0.");
-      return;
-    }
-    if (!payer) {
-      setError("Choose who paid.");
-      return;
-    }
-    const built = buildSplits(splitMode, participants, splitValues, cents);
-    if (!built.ok) {
-      setError(built.error);
-      return;
-    }
-    setBusy(true);
-    setError("");
-    try {
-      const idempotency = `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
+  const save = () =>
+    form.save(currency, async (body) => {
       await apiFetch(`/api/v1/groups/${groupId}/expenses`, {
         method: "POST",
-        headers: { "Idempotency-Key": idempotency },
-        body: JSON.stringify({
-          description: description.trim(),
-          amount: cents,
-          currency,
-          paid_by: payer,
-          expense_date: expenseDate,
-          category_id: categoryId || undefined,
-          notes: notes.trim() || undefined,
-          split_mode: splitMode,
-          splits: built.splits,
-        }),
+        headers: { "Idempotency-Key": idempotencyKey() },
+        body: JSON.stringify(body),
       });
       router.replace(`/groups/${groupId}`);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not save expense.");
-    } finally {
-      setBusy(false);
-    }
-  };
+    });
 
-  const submitDisabled = busy || !members.length || !participants.length;
+  const submitDisabled =
+    form.busy || !members.length || !form.participants.length;
   const hasGroups = !groupsLoading && groups.length > 0;
   const today = isoDay(new Date());
   const yesterday = isoDay(new Date(Date.now() - 86_400_000));
-  const splitUnit =
-    splitMode === "EXACT"
-      ? currency
-      : splitMode === "PERCENTAGE"
-        ? "%"
-        : "shares";
 
   return (
     <Screen
@@ -247,16 +143,16 @@ export default function Add() {
       footer={
         hasGroups ? (
           <FormActions
-            error={error}
+            error={form.error?.message || loadError || undefined}
             onCancel={() => {
-              if (!busy) router.back();
+              if (!form.busy) router.back();
             }}
             primary={
               <Button
                 label="Save expense"
                 variant="primary"
                 full
-                loading={busy}
+                loading={form.busy}
                 disabled={submitDisabled}
                 onPress={() => void save()}
                 testID="expense-submit"
@@ -289,7 +185,8 @@ export default function Add() {
             icon="team"
             title="Create a group first"
             text={
-              error || "Shared expenses need a group. Create one in seconds."
+              loadError ||
+              "Shared expenses need a group. Create one in seconds."
             }
             action={
               <Button
@@ -304,309 +201,107 @@ export default function Add() {
           />
         </Card>
       ) : (
-        <View accessibilityLabel="Add an expense" style={{ gap: space[4] }}>
-          <AmountInput
-            label="Amount"
+        <Section title="Add an expense" style={{ gap: space[4] }}>
+          <ExpenseFields
+            form={form}
+            members={members}
             currency={currency}
-            testID="expense-amount"
-            value={amount}
-            onChangeText={(v) => {
-              setAmount(v.replace(/[^0-9.,]/g, ""));
-              if (error) setError("");
-            }}
-            returnKeyType="done"
-            onSubmitEditing={Keyboard.dismiss}
-            hint="Use numbers only. Example: 12.34"
-            accessibilityLabel="Expense amount"
-          />
-          <Input
-            label="Description"
-            testID="expense-description"
-            value={description}
-            onChangeText={(v) => {
-              setDescription(v);
-              if (error) setError("");
-            }}
-            placeholder="Dinner, taxi, groceries…"
-            returnKeyType="next"
-            maxLength={120}
-          />
-          <FieldRow>
-            <PickerField
-              label="Group"
-              value={group?.name}
-              onPress={() => setChooser("group")}
-              testID="expense-group"
-            />
-            <PickerField
-              label="Paid by"
-              value={payer ? memberName(payer) : undefined}
-              placeholder="Choose who paid"
-              onPress={() => setChooser("payer")}
-              testID="expense-payer"
-            />
-          </FieldRow>
-          <FieldRow>
-            <PickerField
-              label="Category"
-              optional
-              value={
-                categoryId
-                  ? categories.find((c) => c.id === categoryId)?.name
-                  : "None"
-              }
-              onPress={() => setChooser("category")}
-              testID="expense-category"
-            />
-            <PickerField
-              label="Date"
-              value={shortDate(expenseDate)}
-              icon="calendar"
-              onPress={() => setChooser("date")}
-              testID="expense-date-picker"
-            />
-          </FieldRow>
-          <Input
-            label="Notes"
-            optional
-            testID="expense-notes"
-            value={notes}
-            onChangeText={setNotes}
-            placeholder="Add a note…"
-            multiline
-            numberOfLines={2}
-          />
-
-          <Field
-            label="Split with"
-            hint={`${participants.length} selected · everyone included by default`}
-          >
-            <Stack gap={2}>
-              {members.length ? (
-                <ChipRow wrap label="Participants">
-                  {members.map((member) => (
-                    <Chip
-                      key={member.id}
-                      label={memberName(member.id)}
-                      selected={participants.includes(member.id)}
-                      onPress={() => toggleParticipant(member.id)}
-                      leading={<Avatar name={member.name} size={20} />}
-                      testID={`expense-participant-${member.id}`}
-                    />
-                  ))}
-                </ChipRow>
-              ) : (
-                <Text style={s.help}>No members found.</Text>
-              )}
-              {members.length ? (
-                <LinkText
-                  label="Select everyone"
-                  onPress={selectEveryone}
-                  testID="expense-select-everyone"
-                />
-              ) : null}
-            </Stack>
-          </Field>
-
-          <Field
-            label="Split method"
-            hint={
-              participants.length < 2
-                ? "Add at least one more participant to use Exact, % or Shares."
-                : undefined
+            testID="expense"
+            userId={user?.id}
+            payerChips={false}
+            amountHint="Use numbers only. Example: 12.34"
+            pickers={
+              <>
+                <FieldRow>
+                  <PickerField
+                    label="Group"
+                    value={group?.name}
+                    onPress={() => setChooser("group")}
+                    testID="expense-group-picker"
+                  />
+                  <PickerField
+                    label="Paid by"
+                    value={form.payer ? memberName(form.payer) : undefined}
+                    placeholder="Choose who paid"
+                    onPress={() => setChooser("payer")}
+                    testID="expense-payer-picker"
+                  />
+                </FieldRow>
+                <FieldRow>
+                  <PickerField
+                    label="Category"
+                    optional
+                    value={
+                      form.categoryId
+                        ? categories.find((c) => c.id === form.categoryId)?.name
+                        : "None"
+                    }
+                    onPress={() => setChooser("category")}
+                    testID="expense-category-picker"
+                  />
+                  <PickerField
+                    label="Date"
+                    value={shortDate(form.expenseDate)}
+                    icon="calendar"
+                    onPress={() => setChooser("date")}
+                    testID="expense-date-picker"
+                  />
+                </FieldRow>
+              </>
             }
-          >
-            <Segmented<SplitMode>
-              label="Split method"
-              value={splitMode}
-              onChange={changeSplitMode}
-              testID="expense-split-mode"
-              options={[
-                {
-                  value: "EQUAL",
-                  label: "Equal",
-                  testID: "expense-split-equal",
-                },
-                {
-                  value: "EXACT",
-                  label: "Exact",
-                  testID: "expense-split-exact",
-                },
-                {
-                  value: "PERCENTAGE",
-                  label: "%",
-                  testID: "expense-split-percentage",
-                },
-                {
-                  value: "SHARES",
-                  label: "Shares",
-                  testID: "expense-split-shares",
-                },
-              ]}
-            />
-          </Field>
-
-          <Card tone="muted">
-            <Stack row align="center" gap={3}>
-              <View style={s.iconSquare}>
-                <AntDesign name="team" size={16} color={colors.primaryStrong} />
-              </View>
-              <View style={{ flex: 1, minWidth: 0 }}>
-                <Text style={s.summaryTitle}>{splitTitle}</Text>
-                <Text style={s.help} numberOfLines={2}>
-                  {participants.length
-                    ? `Split between ${participants.length} ${participants.length === 1 ? "person" : "people"}`
-                    : "Select at least one person"}
-                  {splitMode === "EQUAL" && perPerson
-                    ? ` · ${currency} ${perPerson} each`
-                    : ""}
-                </Text>
-              </View>
-            </Stack>
-          </Card>
-
-          {splitMode !== "EQUAL" ? (
-            <Card>
-              <Stack gap={3}>
-                <Text style={s.summaryTitle}>
-                  {splitMode === "EXACT"
-                    ? `Enter each share in ${currency}`
-                    : splitMode === "PERCENTAGE"
-                      ? "Enter percentages for each person"
-                      : "Enter shares for each person"}
-                </Text>
-                {participants.map((id) => {
-                  const onChange = (value: string) => {
-                    setSplitValues((current) => ({
-                      ...current,
-                      [id]: value.replace(/[^0-9.,]/g, ""),
-                    }));
-                    if (error) setError("");
-                  };
-                  return splitMode === "EXACT" ? (
-                    <AmountInput
-                      key={id}
-                      label={memberName(id)}
-                      currency={currency}
-                      testID={`expense-split-value-${id}`}
-                      value={splitValues[id] || ""}
-                      onChangeText={onChange}
-                      accessibilityLabel={`exact for ${memberName(id)}`}
-                    />
-                  ) : (
-                    <Input
-                      key={id}
-                      label={memberName(id)}
-                      prefix={splitUnit}
-                      testID={`expense-split-value-${id}`}
-                      value={splitValues[id] || ""}
-                      onChangeText={onChange}
-                      keyboardType="decimal-pad"
-                      inputMode="decimal"
-                      placeholder="0"
-                      accessibilityLabel={`${splitMode.toLowerCase()} for ${memberName(id)}`}
-                    />
-                  );
-                })}
-              </Stack>
-            </Card>
-          ) : null}
-        </View>
+          />
+        </Section>
       )}
 
-      <Sheet
+      <ChooserSheet
         visible={chooser === "group"}
         title="Group"
+        options={groups.map((item) => ({
+          value: item.id,
+          label: item.name,
+          meta: item.currency,
+          leading: (
+            <View style={s.iconSquare}>
+              <AntDesign name="team" size={16} color={colors.primaryStrong} />
+            </View>
+          ),
+        }))}
+        value={groupId}
+        onChange={(id) => setGroupId(id)}
         onClose={() => setChooser(null)}
-        testID="expense-group-sheet"
-      >
-        <Card flush>
-          {groups.map((item, i) => (
-            <ListRow
-              key={item.id}
-              leading={
-                <View style={s.iconSquare}>
-                  <AntDesign
-                    name="team"
-                    size={16}
-                    color={colors.primaryStrong}
-                  />
-                </View>
-              }
-              title={item.name}
-              meta={item.currency}
-              selected={item.id === groupId}
-              chevron={false}
-              onPress={() => {
-                setGroupId(item.id);
-                setChooser(null);
-              }}
-              testID={`expense-group-${item.id}`}
-              last={i === groups.length - 1}
-            />
-          ))}
-        </Card>
-      </Sheet>
+        testID="expense-group"
+      />
 
-      <Sheet
+      <ChooserSheet
         visible={chooser === "payer"}
         title="Paid by"
+        options={members.map((member) => ({
+          value: member.id,
+          label: memberName(member.id),
+          leading: <Avatar name={member.name} />,
+        }))}
+        value={form.payer}
+        onChange={(payer) => {
+          patch({ payer });
+          form.clearError();
+        }}
         onClose={() => setChooser(null)}
-        testID="expense-payer-sheet"
-      >
-        <Card flush>
-          {members.map((member, i) => (
-            <ListRow
-              key={member.id}
-              leading={<Avatar name={member.name} />}
-              title={memberName(member.id)}
-              selected={member.id === payer}
-              chevron={false}
-              onPress={() => {
-                setPayer(member.id);
-                setChooser(null);
-              }}
-              testID={`expense-payer-${member.id}`}
-              last={i === members.length - 1}
-            />
-          ))}
-        </Card>
-      </Sheet>
+        testID="expense-payer"
+      />
 
-      <Sheet
+      <ChooserSheet
         visible={chooser === "category"}
         title="Category"
+        options={categories.map((item) => ({
+          value: item.id,
+          label: item.name,
+        }))}
+        value={form.categoryId}
+        onChange={(categoryId) => patch({ categoryId })}
         onClose={() => setChooser(null)}
-        testID="expense-category-sheet"
-      >
-        <Card flush>
-          <ListRow
-            title="None"
-            selected={!categoryId}
-            chevron={false}
-            onPress={() => {
-              setCategoryId("");
-              setChooser(null);
-            }}
-            testID="expense-category-none"
-            last={categories.length === 0}
-          />
-          {categories.map((item, i) => (
-            <ListRow
-              key={item.id}
-              title={item.name}
-              selected={item.id === categoryId}
-              chevron={false}
-              onPress={() => {
-                setCategoryId(item.id);
-                setChooser(null);
-              }}
-              testID={`expense-category-${item.id}`}
-              last={i === categories.length - 1}
-            />
-          ))}
-        </Card>
-      </Sheet>
+        allowNone="None"
+        testID="expense-category"
+      />
 
       <Sheet
         visible={chooser === "date"}
@@ -618,10 +313,10 @@ export default function Add() {
           <ListRow
             title="Today"
             meta={shortDate(today)}
-            selected={expenseDate === today}
+            selected={form.expenseDate === today}
             chevron={false}
             onPress={() => {
-              setExpenseDate(today);
+              patch({ expenseDate: today });
               setChooser(null);
             }}
             testID="expense-date-today"
@@ -629,10 +324,10 @@ export default function Add() {
           <ListRow
             title="Yesterday"
             meta={shortDate(yesterday)}
-            selected={expenseDate === yesterday}
+            selected={form.expenseDate === yesterday}
             chevron={false}
             onPress={() => {
-              setExpenseDate(yesterday);
+              patch({ expenseDate: yesterday });
               setChooser(null);
             }}
             testID="expense-date-yesterday"
@@ -642,8 +337,8 @@ export default function Add() {
         <Input
           label="Or type a date"
           testID="expense-date"
-          value={expenseDate}
-          onChangeText={setExpenseDate}
+          value={form.expenseDate}
+          onChangeText={(expenseDate) => patch({ expenseDate })}
           placeholder="YYYY-MM-DD"
           autoCorrect={false}
           autoCapitalize="none"

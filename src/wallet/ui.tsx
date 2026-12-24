@@ -80,7 +80,12 @@ const useStyles = createStyles((c) => ({
     flex: 1,
   },
   fill: { height: "100%", borderRadius: radius.pill, minWidth: 2 },
-  dot: { width: 10, height: 10, borderRadius: 5, backgroundColor: c.primary },
+  dot: {
+    width: 10,
+    height: 10,
+    borderRadius: radius.pill,
+    backgroundColor: c.primary,
+  },
   swatches: { flexDirection: "row", flexWrap: "wrap", gap: space[2] },
   swatch: {
     width: 36,

@@ -52,6 +52,18 @@ scales from `settlr-design/docs/LAYOUT_SPEC.md`.
   `value`, `label`, `meta?`, `color?` or `leading?`. Rows close the sheet.
 - `useKeyboardShown()`: true while the soft keyboard is up, so a screen can
   hide decoration (the auth brand) and keep its form in view.
+- `Button accessibilityLabel`: the spoken name when the same label repeats in a
+  list ("Accept Asha", "Decline Bikash"); the visible label stays short.
+- `useSubmit(fallback)` (Form): `{ busy, error, run(fn, message?), setError }`
+  for any form that sends one request; `run` catches, maps the error with
+  `errorMessage` and clears `busy`.
+- `src/expenseForm.tsx` (outside the library, beside `src/splits.ts`): one
+  expense form for quick add, the group sheet and the expense editor:
+  `useExpenseForm` owns the draft, validation and `save`; `ExpenseFields`
+  renders it. Screens pass members, currency and testID prefixes only.
+- `useReducedMotion()` (from `src/ui/theme`): true while the device asks for
+  reduced motion, following the setting live. `Sheet` runs its slide with
+  duration 0 when it is on; any new animation does the same.
 - `Header small`: the title at the title size, for stack screens whose hero
   carries the weight.
 - Auth screens (login, forgot, reset, verify) are the one exception to rule 1:

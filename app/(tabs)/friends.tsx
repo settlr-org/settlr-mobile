@@ -152,7 +152,7 @@ export default function Friends() {
                 meta={u.email || "Settlr member"}
                 trailing={
                   <Button
-                    testID={`friend-result-add-${u.id}`}
+                    testID={`friend-add-${u.id}`}
                     label="Add"
                     size="sm"
                     icon="user-add"
@@ -188,6 +188,7 @@ export default function Friends() {
                   <Stack row gap={2}>
                     <Button
                       label="Accept"
+                      accessibilityLabel={`Accept ${r.name}`}
                       size="sm"
                       variant="primary"
                       loading={
@@ -199,6 +200,7 @@ export default function Friends() {
                     />
                     <Button
                       label="Decline"
+                      accessibilityLabel={`Decline ${r.name}`}
                       size="sm"
                       loading={
                         acting === `/api/v1/friends/${r.from_user}/reject`

@@ -18,7 +18,7 @@ export type Tone = "in" | "out" | "neutral" | "warn";
 const useStyles = createStyles((c) => ({
   amount: { ...type.body, ...type.data, color: c.ink },
   amountTitle: { fontSize: 22, lineHeight: 28, fontWeight: "500" },
-  amountDisplay: { fontSize: 30, lineHeight: 36, fontWeight: "500" },
+  amountDisplay: { fontSize: 32, lineHeight: 36, fontWeight: "500" },
   in: { color: c.positive },
   out: { color: c.negative },
   warn: { color: c.warning },

@@ -1,10 +1,15 @@
 import { router, useLocalSearchParams } from "expo-router";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { Text } from "react-native";
 import { apiFetch } from "../../src/api";
-import { useScreenData } from "../../src/screenData";
+import {
+  ExpenseFields,
+  idempotencyKey,
+  useExpenseForm,
+} from "../../src/expenseForm";
+import { asMissing, useScreenData } from "../../src/screenData";
 import { useSession } from "../../src/session";
-import { buildSplits, SPLIT_MODES, type SplitMode } from "../../src/splits";
+import { shareOf, toMajor, toMinor } from "../../src/splits";
 import type {
   Debt,
   Expense,
@@ -36,7 +41,6 @@ import {
   ListRow,
   Screen,
   Section,
-  Segmented,
   Sheet,
   SkeletonRows,
   Stack,
@@ -44,6 +48,7 @@ import {
   Tabs,
   type,
   useConfirm,
+  useSubmit,
   useToast,
 } from "../../src/ui";
 
@@ -69,33 +74,17 @@ const TABS: { id: Tab; label: string }[] = [
   { id: "settlements", label: "Settlements" },
 ];
 
+const MISSING =
+  "This group is not available. It may have been deleted, or you are no longer a member.";
+
 const useStyles = createStyles((c) => ({
-  share: { ...type.meta, ...type.data, fontSize: 12, color: c.muted },
-  shareIn: { color: c.positive },
-  shareOut: { color: c.negative },
+  share: {
+    fontSize: type.caption.fontSize,
+    lineHeight: type.caption.lineHeight,
+  },
+  shareLabel: { ...type.caption, color: c.muted },
   help: { ...type.meta, color: c.muted },
 }));
-
-/** What `userId` owes on an expense, from its splits; 0 when not a participant. */
-function shareOf(expense: Expense, userId: string): number {
-  const splits = expense.splits ?? [];
-  const mine = splits.find((split) => split.user_id === userId);
-  if (!mine) return 0;
-  switch (expense.split_mode) {
-    case "EXACT":
-      return mine.amount ?? 0;
-    case "PERCENTAGE":
-      return Math.round((expense.amount * (mine.percentage ?? 0)) / 100);
-    case "SHARES": {
-      const total = splits.reduce((sum, split) => sum + (split.shares ?? 0), 0);
-      return total
-        ? Math.round((expense.amount * (mine.shares ?? 0)) / total)
-        : 0;
-    }
-    default:
-      return Math.round(expense.amount / splits.length);
-  }
-}
 
 export default function GroupDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -105,28 +94,32 @@ export default function GroupDetail() {
   const s = useStyles();
   const { data, loading, error, reload } = useScreenData<GroupData>(
     async () => {
-      const [g, m, f, e, b, d, st] = await Promise.all([
-        apiFetch<Group>(`/api/v1/groups/${id}`),
-        apiFetch<{ data: Member[] }>(`/api/v1/groups/${id}/members`),
-        apiFetch<{ data: Friend[] }>("/api/v1/friends"),
-        apiFetch<{ data: Expense[] }>(
-          `/api/v1/groups/${id}/expenses?limit=100`,
-        ),
-        apiFetch<Balances>(`/api/v1/groups/${id}/balances`),
-        apiFetch<{ data: Debt[] }>(`/api/v1/groups/${id}/debts`),
-        apiFetch<{ data: Settlement[] }>(
-          `/api/v1/groups/${id}/settlements?limit=100`,
-        ),
-      ]);
-      return {
-        group: g,
-        members: m.data,
-        friends: f.data,
-        expenses: e.data,
-        balances: b,
-        debts: d.data,
-        settlements: st.data,
-      };
+      try {
+        const [g, m, f, e, b, d, st] = await Promise.all([
+          apiFetch<Group>(`/api/v1/groups/${id}`),
+          apiFetch<{ data: Member[] }>(`/api/v1/groups/${id}/members`),
+          apiFetch<{ data: Friend[] }>("/api/v1/friends"),
+          apiFetch<{ data: Expense[] }>(
+            `/api/v1/groups/${id}/expenses?limit=100`,
+          ),
+          apiFetch<Balances>(`/api/v1/groups/${id}/balances`),
+          apiFetch<{ data: Debt[] }>(`/api/v1/groups/${id}/debts`),
+          apiFetch<{ data: Settlement[] }>(
+            `/api/v1/groups/${id}/settlements?limit=100`,
+          ),
+        ]);
+        return {
+          group: g,
+          members: m.data,
+          friends: f.data,
+          expenses: e.data,
+          balances: b,
+          debts: d.data,
+          settlements: st.data,
+        };
+      } catch (cause) {
+        throw asMissing(cause, MISSING);
+      }
     },
     [id],
     "Unable to open this group.",
@@ -154,6 +147,15 @@ export default function GroupDetail() {
           <Card flush>
             <SkeletonRows count={5} />
           </Card>
+        ) : error === MISSING ? (
+          <ErrorState
+            title="Group not found"
+            message={error}
+            back={{
+              label: "Back to groups",
+              onPress: () => router.replace("/(tabs)/groups"),
+            }}
+          />
         ) : (
           <ErrorState
             message={error || "Group not found."}
@@ -333,19 +335,18 @@ export default function GroupDetail() {
                         currency={expense.currency}
                       />
                       {expense.splits?.length ? (
-                        <Text
-                          style={[
-                            s.share,
-                            net > 0 && s.shareIn,
-                            net < 0 && s.shareOut,
-                          ]}
-                          numberOfLines={1}
-                        >
-                          {paidByMe ? "you lent " : "your share "}
-                          {formatAmount(net, expense.currency, {
-                            sign: "always",
-                          })}
-                        </Text>
+                        <Stack row gap={1} align="center">
+                          <Text style={s.shareLabel} numberOfLines={1}>
+                            {paidByMe ? "you lent" : "your share"}
+                          </Text>
+                          <Amount
+                            minor={net}
+                            currency={expense.currency}
+                            tone="auto"
+                            sign="always"
+                            style={s.share}
+                          />
+                        </Stack>
                       ) : null}
                     </>
                   }
@@ -653,13 +654,6 @@ export default function GroupDetail() {
   );
 }
 
-const SPLIT_LABELS: Record<SplitMode, string> = {
-  EQUAL: "Equal",
-  EXACT: "Exact",
-  PERCENTAGE: "Percent",
-  SHARES: "Shares",
-};
-
 function ExpenseSheet({
   group,
   members,
@@ -673,79 +667,26 @@ function ExpenseSheet({
   onClose: () => void;
   onSaved: () => Promise<void>;
 }) {
-  const s = useStyles();
-  const [description, setDescription] = useState("");
-  const [amount, setAmount] = useState("");
-  const [payer, setPayer] = useState(userId || members[0]?.id || "");
-  const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
-  const [notes, setNotes] = useState("");
-  const [mode, setMode] = useState<SplitMode>("EQUAL");
-  const [selected, setSelected] = useState(members.map((m) => m.id));
-  const [values, setValues] = useState<Record<string, string>>({});
-  const [error, setError] = useState<{
-    field?: "description" | "amount";
-    message: string;
-  }>();
-  const [busy, setBusy] = useState(false);
+  const form = useExpenseForm({
+    initial: {
+      payer: userId || members[0]?.id || "",
+      expenseDate: new Date().toISOString().slice(0, 10),
+      participants: members.map((m) => m.id),
+    },
+    descriptionMessage: "Add a description.",
+    fallback: "Could not save expense.",
+  });
 
-  const cents = Math.round(Number(amount.replace(/,/g, "")) * 100);
-  const fewParticipants = selected.length < 2;
-
-  useEffect(() => {
-    if (selected.length < 2 && mode !== "EQUAL") {
-      setMode("EQUAL");
-      setValues({});
-    }
-  }, [selected.length, mode]);
-
-  const save = async () => {
-    if (busy) return;
-    if (!description.trim()) {
-      setError({ field: "description", message: "Add a description." });
-      return;
-    }
-    if (!Number.isFinite(cents) || cents <= 0) {
-      setError({ field: "amount", message: "Enter an amount greater than 0." });
-      return;
-    }
-    if (!payer) {
-      setError({ message: "Choose who paid." });
-      return;
-    }
-    const built = buildSplits(mode, selected, values, cents);
-    if (!built.ok) {
-      setError({ message: built.error });
-      return;
-    }
-    setBusy(true);
-    try {
+  const save = () =>
+    form.save(group.currency, async (body) => {
       await apiFetch(`/api/v1/groups/${group.id}/expenses`, {
         method: "POST",
-        headers: {
-          "Idempotency-Key": `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-        },
-        body: JSON.stringify({
-          description: description.trim(),
-          amount: cents,
-          currency: group.currency,
-          paid_by: payer,
-          expense_date: date,
-          notes,
-          split_mode: mode,
-          splits: built.splits,
-        }),
+        headers: { "Idempotency-Key": idempotencyKey() },
+        body: JSON.stringify(body),
       });
       await onSaved();
       onClose();
-    } catch (cause) {
-      setError({
-        message:
-          cause instanceof Error ? cause.message : "Could not save expense.",
-      });
-    } finally {
-      setBusy(false);
-    }
-  };
+    });
 
   return (
     <Sheet
@@ -756,14 +697,16 @@ function ExpenseSheet({
       testID="group-expense-sheet"
       footer={
         <FormActions
-          error={error && !error.field ? error.message : undefined}
+          error={
+            form.error && !form.error.field ? form.error.message : undefined
+          }
           onCancel={onClose}
           primary={
             <Button
               label="Save expense"
               variant="primary"
               full
-              loading={busy}
+              loading={form.busy}
               testID="group-expense-submit"
               onPress={() => void save()}
             />
@@ -771,137 +714,22 @@ function ExpenseSheet({
         />
       }
     >
-      <Input
-        label="Description"
-        testID="group-expense-description"
-        value={description}
-        onChangeText={(v) => {
-          setDescription(v);
-          if (error) setError(undefined);
-        }}
-        placeholder="Dinner, taxi, groceries…"
-        error={error?.field === "description" ? error.message : undefined}
-      />
-      <AmountInput
-        label="Amount"
+      <ExpenseFields
+        form={form}
+        members={members}
         currency={group.currency}
-        testID="group-expense-amount"
-        value={amount}
-        onChangeText={(v) => {
-          setAmount(v.replace(/[^0-9.,]/g, ""));
-          if (error) setError(undefined);
-        }}
-        error={error?.field === "amount" ? error.message : undefined}
-      />
-      <Input
-        label="Date"
-        value={date}
-        onChangeText={setDate}
-        placeholder="YYYY-MM-DD"
-      />
-      <Input
-        label="Notes"
-        optional
-        value={notes}
-        onChangeText={setNotes}
-        multiline
-        placeholder="Optional"
-      />
-
-      <Field label="Paid by">
-        <ChipRow wrap label="Paid by">
-          {members.map((m, index) => (
-            <Chip
-              key={m.id}
-              label={m.name}
-              selected={payer === m.id}
-              testID={`group-expense-payer-${index}`}
-              onPress={() => setPayer(m.id)}
-            />
-          ))}
-        </ChipRow>
-      </Field>
-
-      <Field
-        label="Split method"
-        hint={
-          fewParticipants
-            ? "Add at least one more participant to use Exact, % or Shares."
-            : "Select participants and, if needed, enter amounts/percentages/shares."
+        testID="group-expense"
+        memberKey={(_, index) => String(index)}
+        inlineErrors
+        pickers={
+          <Input
+            label="Date"
+            value={form.expenseDate}
+            onChangeText={(expenseDate) => form.patch({ expenseDate })}
+            placeholder="YYYY-MM-DD"
+          />
         }
-      >
-        <Segmented
-          label="Split method"
-          options={SPLIT_MODES.map((item) => ({
-            value: item,
-            label: SPLIT_LABELS[item],
-            testID: `group-expense-split-${item.toLowerCase()}`,
-          }))}
-          value={mode}
-          onChange={(item) => {
-            if (fewParticipants && item !== "EQUAL") return;
-            setMode(item);
-          }}
-        />
-      </Field>
-
-      <Field label="Participants">
-        <ChipRow wrap label="Participants">
-          {members.map((member, index) => {
-            const isSelected = selected.includes(member.id);
-            return (
-              <Chip
-                key={member.id}
-                label={member.name}
-                selected={isSelected}
-                icon={isSelected ? "check" : undefined}
-                testID={`group-expense-participant-${index}`}
-                onPress={() =>
-                  setSelected(
-                    isSelected
-                      ? selected.filter((id) => id !== member.id)
-                      : [...selected, member.id],
-                  )
-                }
-              />
-            );
-          })}
-        </ChipRow>
-      </Field>
-
-      {mode !== "EQUAL"
-        ? members.map((member, index) =>
-            selected.includes(member.id) ? (
-              <Input
-                key={member.id}
-                testID={`group-expense-split-value-${index}`}
-                label={`${member.name} · ${
-                  mode === "EXACT"
-                    ? "Amount"
-                    : mode === "PERCENTAGE"
-                      ? "%"
-                      : "Shares"
-                }`}
-                value={values[member.id] || ""}
-                onChangeText={(v) =>
-                  setValues({
-                    ...values,
-                    [member.id]: v.replace(/[^0-9.,]/g, ""),
-                  })
-                }
-                keyboardType="decimal-pad"
-                inputMode="decimal"
-                placeholder={mode === "EXACT" ? "0.00" : "0"}
-              />
-            ) : null,
-          )
-        : null}
-      {mode === "EQUAL" ? (
-        <Text style={s.help}>
-          {selected.length} participant{selected.length === 1 ? "" : "s"} share
-          this equally.
-        </Text>
-      ) : null}
+      />
     </Sheet>
   );
 }
@@ -937,19 +765,20 @@ function SettlementSheet({
   );
   const [amount, setAmount] = useState(
     settlement
-      ? String(settlement.amount / 100)
+      ? toMajor(settlement.amount)
       : first
-        ? String(first.amount / 100)
+        ? toMajor(first.amount)
         : "",
   );
   const [note, setNote] = useState(settlement?.note || "");
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
+  const { busy, error, run, setError } = useSubmit(
+    "Could not record settlement.",
+  );
   const editing = Boolean(settlement);
 
-  const cents = Math.round(Number(amount.replace(/,/g, "")) * 100);
+  const cents = toMinor(amount);
 
-  const save = async () => {
+  const save = () => {
     if (busy) return;
     if (!from || !to || !cents || cents <= 0) {
       setError("Choose payer, recipient, and an amount greater than 0.");
@@ -959,8 +788,7 @@ function SettlementSheet({
       setError("Payer and recipient must be different.");
       return;
     }
-    setBusy(true);
-    try {
+    void run(async () => {
       await apiFetch(
         settlement
           ? `/api/v1/settlements/${settlement.id}`
@@ -983,13 +811,7 @@ function SettlementSheet({
       );
       await onSaved();
       onClose();
-    } catch (cause) {
-      setError(
-        cause instanceof Error ? cause.message : "Could not record settlement.",
-      );
-    } finally {
-      setBusy(false);
-    }
+    });
   };
 
   return (
@@ -1010,7 +832,7 @@ function SettlementSheet({
               full
               loading={busy}
               testID="settlement-submit"
-              onPress={() => void save()}
+              onPress={save}
             />
           }
         />
@@ -1098,7 +920,7 @@ function SettlementSheet({
                   onPress={() => {
                     setFrom(debt.from_user);
                     setTo(debt.to_user);
-                    setAmount(String(debt.amount / 100));
+                    setAmount(toMajor(debt.amount));
                     setError("");
                   }}
                   last={idx === list.length - 1}
@@ -1149,26 +971,18 @@ function MemberSheet({
     (f) => !members.some((m) => m.id === f.user_id),
   );
   const [friendID, setFriendID] = useState(availableFriends[0]?.user_id || "");
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
+  const { busy, error, run } = useSubmit("Could not add member.");
 
-  const save = async () => {
-    if (!friendID || busy) return;
-    setBusy(true);
-    try {
+  const save = () => {
+    if (!friendID) return;
+    void run(async () => {
       await apiFetch(`/api/v1/groups/${groupId}/members`, {
         method: "POST",
         body: JSON.stringify({ user_id: friendID }),
       });
       await onSaved();
       onClose();
-    } catch (cause) {
-      setError(
-        cause instanceof Error ? cause.message : "Could not add member.",
-      );
-    } finally {
-      setBusy(false);
-    }
+    });
   };
 
   return (
@@ -1189,7 +1003,7 @@ function MemberSheet({
               full
               loading={busy}
               disabled={!friendID}
-              onPress={() => void save()}
+              onPress={save}
             />
           }
         />

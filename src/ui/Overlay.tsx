@@ -30,6 +30,7 @@ import {
   shadow,
   space,
   type,
+  useReducedMotion,
   useTheme,
 } from "./theme";
 
@@ -136,14 +137,15 @@ export function Sheet({
 }) {
   const s = useStyles();
   const insets = useSafeAreaInsets();
+  const reducedMotion = useReducedMotion();
   const slide = useRef(new Animated.Value(0)).current;
   useEffect(() => {
     Animated.timing(slide, {
       toValue: visible ? 1 : 0,
-      duration: 240,
+      duration: reducedMotion ? 0 : 240,
       useNativeDriver: true,
     }).start();
-  }, [slide, visible]);
+  }, [reducedMotion, slide, visible]);
   return (
     <Modal
       transparent

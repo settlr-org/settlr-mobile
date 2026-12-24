@@ -13,6 +13,8 @@ import {
   ListRow,
   Screen,
   Section,
+  createStyles,
+  type,
   useTheme,
 } from "../../src/ui";
 import AntDesign from "@expo/vector-icons/AntDesign";
@@ -41,9 +43,14 @@ const items = [
   { label: "Settings", icon: "setting", href: "/settings" },
 ] as const;
 
+const useStyles = createStyles((c) => ({
+  footer: { ...type.caption, textAlign: "center", color: c.muted },
+}));
+
 export default function More() {
   const { user } = useSession();
   const { colors } = useTheme();
+  const s = useStyles();
   const [unread, setUnread] = useState(0);
   const [error, setError] = useState("");
   const load = useCallback(async () => {
@@ -109,9 +116,7 @@ export default function More() {
           ))}
         </Card>
       </Section>
-      <Text style={{ textAlign: "center", color: colors.muted, fontSize: 12 }}>
-        Settlr
-      </Text>
+      <Text style={s.footer}>Settlr</Text>
     </Screen>
   );
 }

@@ -1,5 +1,5 @@
 import AntDesign from "@expo/vector-icons/AntDesign";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useCallback, useRef, useState } from "react";
 import {
   Pressable,
   Text,
@@ -248,6 +248,36 @@ export function PickerField({
       </Pressable>
     </Field>
   );
+}
+
+/**
+ * The state of a form's one request: `run(fn)` ignores a second call while one
+ * is in flight, clears `error`, and keeps the thrown message (or `fallback`).
+ */
+export function useSubmit(fallback = "Something went wrong.") {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const inFlight = useRef(false);
+  const run = useCallback(
+    async (fn: () => Promise<void>, message = fallback) => {
+      if (inFlight.current) return;
+      inFlight.current = true;
+      setBusy(true);
+      setError("");
+      try {
+        await fn();
+      } catch (cause) {
+        setError(
+          cause instanceof Error && cause.message ? cause.message : message,
+        );
+      } finally {
+        inFlight.current = false;
+        setBusy(false);
+      }
+    },
+    [fallback],
+  );
+  return { busy, error, run, setError };
 }
 
 export function FieldRow({ children }: { children: ReactNode }) {

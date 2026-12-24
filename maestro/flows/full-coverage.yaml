@@ -227,7 +227,10 @@ appId: com.settlr.app
 - pressKey: Back
 - tapOn: "Groups"
 - tapOn: "Home"
-- tapOn: "Personal"
+- tapOn:
+    id: "tab-more"
+- tapOn:
+    id: "more-personal"
 - extendedWaitUntil:
     visible: "Personal"
     timeout: 10000
@@ -265,7 +268,8 @@ appId: com.settlr.app
 # ──────────────────────────────────────────────────────────────
 - tapOn: "More"
 - extendedWaitUntil:
-    visible: "Everything else in your Settlr workspace."
+    visible:
+      id: "more-friends"
     timeout: 5000
 - takeScreenshot: 60-more-hub
 # Profile -> Settings

@@ -3,10 +3,11 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { Text, View } from "react-native";
 import { apiFetch, apiUpload } from "../../src/api";
+import { ExpenseFields, useExpenseForm } from "../../src/expenseForm";
 import { pickAttachment, shareApiFile } from "../../src/files";
-import { useScreenData } from "../../src/screenData";
+import { asMissing, useScreenData } from "../../src/screenData";
 import { useSession } from "../../src/session";
-import { asSplitMode, buildSplits } from "../../src/splits";
+import { asSplitMode, splitValuesOf, toMajor } from "../../src/splits";
 import type {
   Attachment,
   Category,
@@ -18,7 +19,6 @@ import type {
 import { labelize, shortDate } from "../../src/types";
 import {
   Amount,
-  AmountInput,
   Avatar,
   Badge,
   Button,
@@ -30,7 +30,6 @@ import {
   ErrorNotice,
   ErrorState,
   Field,
-  formatAmount,
   FormActions,
   Header,
   IconButton,
@@ -44,6 +43,7 @@ import {
   Stack,
   type,
   useConfirm,
+  useSubmit,
   useTheme,
   useToast,
 } from "../../src/ui";
@@ -56,6 +56,9 @@ type ExpenseData = {
   comments: Comment[];
   attachments: Attachment[];
 };
+
+const MISSING =
+  "This expense is not available. It may have been deleted, or you are no longer in its group.";
 
 const useStyles = createStyles((c) => ({
   heroMeta: { ...type.meta, color: c.ink, fontWeight: "600" },
@@ -95,22 +98,28 @@ export default function ExpenseDetail() {
   const s = useStyles();
   const { data, loading, error, reload } = useScreenData<ExpenseData>(
     async () => {
-      const e = await apiFetch<Expense>(`/api/v1/expenses/${id}`);
-      const [g, m, c, cm, a] = await Promise.all([
-        apiFetch<Group>(`/api/v1/groups/${e.group_id}`),
-        apiFetch<{ data: Member[] }>(`/api/v1/groups/${e.group_id}/members`),
-        apiFetch<{ data: Category[] }>("/api/v1/categories"),
-        apiFetch<{ data: Comment[] }>(`/api/v1/expenses/${id}/comments`),
-        apiFetch<{ data: Attachment[] }>(`/api/v1/expenses/${id}/attachments`),
-      ]);
-      return {
-        expense: e,
-        group: g,
-        members: m.data,
-        categories: c.data,
-        comments: cm.data,
-        attachments: a.data,
-      };
+      try {
+        const e = await apiFetch<Expense>(`/api/v1/expenses/${id}`);
+        const [g, m, c, cm, a] = await Promise.all([
+          apiFetch<Group>(`/api/v1/groups/${e.group_id}`),
+          apiFetch<{ data: Member[] }>(`/api/v1/groups/${e.group_id}/members`),
+          apiFetch<{ data: Category[] }>("/api/v1/categories"),
+          apiFetch<{ data: Comment[] }>(`/api/v1/expenses/${id}/comments`),
+          apiFetch<{ data: Attachment[] }>(
+            `/api/v1/expenses/${id}/attachments`,
+          ),
+        ]);
+        return {
+          expense: e,
+          group: g,
+          members: m.data,
+          categories: c.data,
+          comments: cm.data,
+          attachments: a.data,
+        };
+      } catch (cause) {
+        throw asMissing(cause, MISSING);
+      }
     },
     [id],
     "Could not load expense.",
@@ -126,6 +135,15 @@ export default function ExpenseDetail() {
           <Card flush>
             <SkeletonRows count={4} />
           </Card>
+        ) : error === MISSING ? (
+          <ErrorState
+            title="Expense not found"
+            message={error}
+            back={{
+              label: "Back to groups",
+              onPress: () => router.replace("/(tabs)/groups"),
+            }}
+          />
         ) : (
           <ErrorState
             message={error || "Expense not found."}
@@ -207,11 +225,21 @@ export default function ExpenseDetail() {
             <Badge tone="brand">{`${labelize(expense.split_mode)} split`}</Badge>
             <Text style={s.heroHelp}>{shortDate(expense.expense_date)}</Text>
           </Stack>
-          <Text style={s.heroHelp}>
-            {expense.split_mode === "EQUAL" && splits.length
-              ? `Equal split · ${formatAmount(equalEach, expense.currency)} each`
-              : `${labelize(expense.split_mode)} split`}
-          </Text>
+          {expense.split_mode === "EQUAL" && splits.length ? (
+            <Stack row gap={1} align="center">
+              <Text style={s.heroHelp}>Equal split ·</Text>
+              <Amount
+                minor={equalEach}
+                currency={expense.currency}
+                style={s.heroHelp}
+              />
+              <Text style={s.heroHelp}>each</Text>
+            </Stack>
+          ) : (
+            <Text style={s.heroHelp}>
+              {`${labelize(expense.split_mode)} split`}
+            </Text>
+          )}
         </Stack>
       </Card>
 
@@ -224,22 +252,29 @@ export default function ExpenseDetail() {
             const name =
               members.find((m) => m.id === split.user_id)?.name || "Member";
             const detail =
+              expense.split_mode === "PERCENTAGE" &&
+              split.percentage !== undefined
+                ? `${split.percentage}%`
+                : expense.split_mode === "SHARES" && split.shares !== undefined
+                  ? `${split.shares} share${split.shares === 1 ? "" : "s"}`
+                  : null;
+            const minor =
               expense.split_mode === "EXACT" && split.amount !== undefined
-                ? formatAmount(split.amount, expense.currency)
-                : expense.split_mode === "PERCENTAGE" &&
-                    split.percentage !== undefined
-                  ? `${split.percentage}%`
-                  : expense.split_mode === "SHARES" &&
-                      split.shares !== undefined
-                    ? `${split.shares} share${split.shares === 1 ? "" : "s"}`
-                    : formatAmount(equalEach, expense.currency);
+                ? split.amount
+                : equalEach;
             return (
               <ListRow
                 key={split.user_id}
                 leading={<Avatar name={name} />}
                 title={name}
                 meta={split.user_id === expense.paid_by ? "Paid" : undefined}
-                trailing={<Text style={s.splitDetail}>{detail}</Text>}
+                trailing={
+                  detail ? (
+                    <Text style={s.splitDetail}>{detail}</Text>
+                  ) : (
+                    <Amount minor={minor} currency={expense.currency} />
+                  )
+                }
                 last={index === splits.length - 1}
               />
             );
@@ -302,79 +337,32 @@ function Editor({
   onClose: () => void;
   onSaved: () => Promise<void>;
 }) {
-  const [description, setDescription] = useState(expense.description);
-  const [amount, setAmount] = useState(String(expense.amount / 100));
-  const [paidBy, setPaidBy] = useState(expense.paid_by);
-  const [date, setDate] = useState(expense.expense_date);
-  const [notes, setNotes] = useState(expense.notes || "");
-  const [category, setCategory] = useState(expense.category_id || "");
-  const [splitValues, setSplitValues] = useState<Record<string, string>>(() => {
-    const init: Record<string, string> = {};
-    for (const split of expense.splits || []) {
-      if (expense.split_mode === "EXACT" && split.amount !== undefined)
-        init[split.user_id] = String(split.amount / 100);
-      else if (
-        expense.split_mode === "PERCENTAGE" &&
-        split.percentage !== undefined
-      )
-        init[split.user_id] = String(split.percentage);
-      else if (expense.split_mode === "SHARES" && split.shares !== undefined)
-        init[split.user_id] = String(split.shares);
-    }
-    return init;
+  const form = useExpenseForm({
+    initial: {
+      description: expense.description,
+      amount: toMajor(expense.amount),
+      payer: expense.paid_by,
+      expenseDate: expense.expense_date,
+      notes: expense.notes || "",
+      categoryId: expense.category_id || "",
+      splitMode: asSplitMode(expense.split_mode),
+      participants: (expense.splits || []).map((split) => split.user_id),
+      splitValues: splitValuesOf(expense),
+    },
+    descriptionMessage: "Description is required.",
+    fallback: "Could not update expense.",
+    edit: true,
   });
-  const [error, setError] = useState<{
-    field?: "description" | "amount";
-    message: string;
-  }>();
-  const [busy, setBusy] = useState(false);
 
-  const save = async () => {
-    if (busy) return;
-    if (!description.trim()) {
-      setError({ field: "description", message: "Description is required." });
-      return;
-    }
-    const cents = Math.round(Number(amount.replace(/,/g, "")) * 100);
-    if (!Number.isFinite(cents) || cents <= 0) {
-      setError({ field: "amount", message: "Enter an amount greater than 0." });
-      return;
-    }
-    const ids = (expense.splits || []).map((split) => split.user_id);
-    const built = ids.length
-      ? buildSplits(asSplitMode(expense.split_mode), ids, splitValues, cents)
-      : { ok: true as const, splits: [] };
-    if (!built.ok) {
-      setError({ message: built.error });
-      return;
-    }
-    setBusy(true);
-    try {
+  const save = () =>
+    form.save(expense.currency, async (body) => {
       await apiFetch(`/api/v1/expenses/${expense.id}`, {
         method: "PATCH",
-        body: JSON.stringify({
-          description: description.trim(),
-          amount: cents,
-          currency: expense.currency,
-          paid_by: paidBy,
-          expense_date: date,
-          notes,
-          category_id: category || null,
-          split_mode: expense.split_mode,
-          splits: built.splits,
-        }),
+        body: JSON.stringify(body),
       });
       await onSaved();
       onClose();
-    } catch (cause) {
-      setError({
-        message:
-          cause instanceof Error ? cause.message : "Could not update expense.",
-      });
-    } finally {
-      setBusy(false);
-    }
-  };
+    });
 
   return (
     <Sheet
@@ -385,14 +373,16 @@ function Editor({
       testID="expense-edit-sheet"
       footer={
         <FormActions
-          error={error && !error.field ? error.message : undefined}
+          error={
+            form.error && !form.error.field ? form.error.message : undefined
+          }
           onCancel={onClose}
           primary={
             <Button
               label="Save changes"
               variant="primary"
               full
-              loading={busy}
+              loading={form.busy}
               testID="expense-edit-submit"
               onPress={() => void save()}
             />
@@ -400,96 +390,43 @@ function Editor({
         />
       }
     >
-      <Input
-        label="Description"
-        testID="expense-edit-description"
-        value={description}
-        onChangeText={(v) => {
-          setDescription(v);
-          if (error) setError(undefined);
-        }}
-        placeholder="Description"
-        error={error?.field === "description" ? error.message : undefined}
-      />
-      <AmountInput
-        label="Amount"
+      <ExpenseFields
+        form={form}
+        members={members}
         currency={expense.currency}
-        testID="expense-edit-amount"
-        value={amount}
-        onChangeText={(v) => {
-          setAmount(v.replace(/[^0-9.,]/g, ""));
-          if (error) setError(undefined);
-        }}
-        error={error?.field === "amount" ? error.message : undefined}
-      />
-      <Field label="Paid by">
-        <ChipRow wrap label="Paid by">
-          {members.map((m) => (
-            <Chip
-              key={m.id}
-              label={m.name}
-              selected={paidBy === m.id}
-              onPress={() => setPaidBy(m.id)}
-            />
-          ))}
-        </ChipRow>
-      </Field>
-      <Input
-        label="Date"
-        value={date}
-        onChangeText={setDate}
-        placeholder="YYYY-MM-DD"
-      />
-      {expense.split_mode !== "EQUAL"
-        ? (expense.splits || []).map((split) => (
+        testID="expense-edit"
+        inlineErrors
+        pickers={
+          <>
             <Input
-              key={split.user_id}
-              label={`${labelize(expense.split_mode)} for ${members.find((m) => m.id === split.user_id)?.name || split.user_id}`}
-              value={splitValues[split.user_id] || ""}
-              onChangeText={(v) =>
-                setSplitValues({
-                  ...splitValues,
-                  [split.user_id]: v.replace(/[^0-9.,]/g, ""),
-                })
-              }
-              keyboardType="decimal-pad"
-              inputMode="decimal"
-              placeholder={
-                expense.split_mode === "EXACT"
-                  ? expense.currency
-                  : expense.split_mode === "PERCENTAGE"
-                    ? "%"
-                    : "shares"
-              }
+              label="Date"
+              value={form.expenseDate}
+              onChangeText={(expenseDate) => form.patch({ expenseDate })}
+              placeholder="YYYY-MM-DD"
             />
-          ))
-        : null}
-      <Input
-        label="Notes"
-        optional
-        value={notes}
-        onChangeText={setNotes}
-        multiline
-        placeholder="Optional"
+            {categories.length ? (
+              <Field label="Category" optional hint="Tap again to clear.">
+                <ChipRow label="Category">
+                  {categories.map((item) => {
+                    const active = form.categoryId === item.id;
+                    return (
+                      <Chip
+                        key={item.id}
+                        label={item.name}
+                        selected={active}
+                        icon={active ? "check" : undefined}
+                        onPress={() =>
+                          form.patch({ categoryId: active ? "" : item.id })
+                        }
+                      />
+                    );
+                  })}
+                </ChipRow>
+              </Field>
+            ) : null}
+          </>
+        }
       />
-      {categories.length ? (
-        <Field label="Category" optional hint="Tap again to clear.">
-          <ChipRow label="Category">
-            {categories.map((item) => {
-              const active = category === item.id;
-              return (
-                <Chip
-                  key={item.id}
-                  label={item.name}
-                  selected={active}
-                  icon={active ? "check" : undefined}
-                  onPress={() => setCategory(active ? "" : item.id)}
-                />
-              );
-            })}
-          </ChipRow>
-        </Field>
-      ) : null}
     </Sheet>
   );
 }
@@ -509,27 +446,18 @@ function Comments({
   const confirm = useConfirm();
   const toast = useToast();
   const [body, setBody] = useState("");
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-  const add = async () => {
-    if (!body.trim() || busy) return;
-    setBusy(true);
-    try {
+  const { busy, error, run, setError } = useSubmit("Could not add comment.");
+  const add = () => {
+    if (!body.trim()) return;
+    void run(async () => {
       await apiFetch(`/api/v1/expenses/${expenseId}/comments`, {
         method: "POST",
         body: JSON.stringify({ body: body.trim() }),
       });
       setBody("");
-      setError("");
       await onSaved();
       toast({ message: "Comment posted." });
-    } catch (cause) {
-      setError(
-        cause instanceof Error ? cause.message : "Could not add comment.",
-      );
-    } finally {
-      setBusy(false);
-    }
+    });
   };
   const remove = async (comment: Comment) => {
     const ok = await confirm({
@@ -606,7 +534,7 @@ function Comments({
             testID="comment-submit"
             disabled={!body.trim()}
             loading={busy}
-            onPress={() => void add()}
+            onPress={add}
           />
           {error ? <ErrorNotice message={error} /> : null}
         </Stack>
@@ -627,25 +555,20 @@ function Attachments({
   const { colors } = useTheme();
   const confirm = useConfirm();
   const toast = useToast();
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState<"photo" | "document" | null>(null);
-  const upload = async (source: "document" | "photo") => {
+  const { busy, error, run, setError } = useSubmit(
+    "Could not upload attachment.",
+  );
+  const [source, setSource] = useState<"photo" | "document">();
+  const upload = (next: "document" | "photo") => {
     if (busy) return;
-    setBusy(source);
-    setError("");
-    try {
-      const file = await pickAttachment(source);
+    setSource(next);
+    void run(async () => {
+      const file = await pickAttachment(next);
       if (!file) return;
       await apiUpload(`/api/v1/expenses/${expenseId}/attachments`, file);
       await onSaved();
       toast({ message: "Attachment added." });
-    } catch (cause) {
-      setError(
-        cause instanceof Error ? cause.message : "Could not upload attachment.",
-      );
-    } finally {
-      setBusy(null);
-    }
+    });
   };
   const remove = async (file: Attachment) => {
     const ok = await confirm({
@@ -718,9 +641,9 @@ function Attachments({
             label="Photo"
             icon="camera"
             testID="attachment-photo"
-            loading={busy === "photo"}
-            disabled={busy === "document"}
-            onPress={() => void upload("photo")}
+            loading={busy && source === "photo"}
+            disabled={busy && source === "document"}
+            onPress={() => upload("photo")}
           />
         </View>
         <View style={{ flex: 1 }}>
@@ -728,9 +651,9 @@ function Attachments({
             label="Document"
             icon="file"
             testID="attachment-document"
-            loading={busy === "document"}
-            disabled={busy === "photo"}
-            onPress={() => void upload("document")}
+            loading={busy && source === "document"}
+            disabled={busy && source === "photo"}
+            onPress={() => upload("document")}
           />
         </View>
       </Stack>

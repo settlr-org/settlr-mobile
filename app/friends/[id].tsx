@@ -107,17 +107,24 @@ export default function FriendDetail() {
         </Card>
       </Screen>
     );
-  if (!person)
+  if (!person) {
+    // A missing record gets a way back instead of Retry.
+    const notFound = !loadError || /not found/i.test(loadError);
     return (
       <Screen>
         <Header back small title="Friend" />
         <ErrorState
           message={loadError || "Person not found."}
-          retry={() => void load()}
-          back={{ label: "Back to friends", onPress: () => router.back() }}
+          retry={notFound ? undefined : () => void load()}
+          back={{
+            label: "Back to friends",
+            onPress: () =>
+              notFound ? router.replace("/(tabs)/friends") : router.back(),
+          }}
         />
       </Screen>
     );
+  }
 
   const primary = ledger ? (
     ledger.group_id ? (

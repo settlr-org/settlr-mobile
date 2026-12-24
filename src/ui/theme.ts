@@ -1,5 +1,10 @@
-import { useMemo } from "react";
-import { Platform, StyleSheet, useColorScheme } from "react-native";
+import { useEffect, useMemo, useState } from "react";
+import {
+  AccessibilityInfo,
+  Platform,
+  StyleSheet,
+  useColorScheme,
+} from "react-native";
 import { palettes, type Palette } from "./theme.generated";
 
 export type { Palette };
@@ -24,7 +29,7 @@ const mono = Platform.select({
 export const type = StyleSheet.create({
   display: {
     fontFamily: serif,
-    fontSize: 30,
+    fontSize: 32,
     lineHeight: 36,
     fontWeight: "500",
   },
@@ -64,6 +69,29 @@ export function createStyles<T extends StyleMap>(
       return cache[scheme] as T;
     }, [colors, scheme]);
   };
+}
+
+/**
+ * True while the device asks for reduced motion; animations then run with
+ * duration 0. Follows the setting while mounted.
+ */
+export function useReducedMotion(): boolean {
+  const [reduced, setReduced] = useState(false);
+  useEffect(() => {
+    let mounted = true;
+    AccessibilityInfo.isReduceMotionEnabled()
+      .then((enabled) => mounted && setReduced(enabled))
+      .catch(() => {});
+    const sub = AccessibilityInfo.addEventListener(
+      "reduceMotionChanged",
+      setReduced,
+    );
+    return () => {
+      mounted = false;
+      sub.remove();
+    };
+  }, []);
+  return reduced;
 }
 
 export const shadow = (colors: Palette) => ({

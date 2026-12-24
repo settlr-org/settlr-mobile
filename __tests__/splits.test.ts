@@ -1,5 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { buildSplits, splitDefaults, toMinor } from "../src/splits";
+import {
+  buildSplits,
+  participantAmount,
+  shareOf,
+  SPLIT_LABELS,
+  SPLIT_MODES,
+  splitDefaults,
+  splitUnit,
+  splitValuesOf,
+  toMajor,
+  toMinor,
+} from "../src/splits";
 
 describe("toMinor", () => {
   it("parses a major-unit amount into minor units", () => {
@@ -166,5 +177,153 @@ describe("buildSplits", () => {
       ok: false,
       error: "Enter an amount greater than 0.",
     });
+  });
+});
+
+describe("participantAmount", () => {
+  const base = { amount: 1000, split_mode: "EQUAL" };
+  it("is null without splits and 0 for a non-participant", () => {
+    expect(participantAmount({ ...base, splits: [] }, "a")).toBeNull();
+    expect(participantAmount({ ...base }, "a")).toBeNull();
+    expect(
+      participantAmount({ ...base, splits: [{ user_id: "b" }] }, "a"),
+    ).toBe(0);
+  });
+  it("divides an equal split, rounding to a minor unit", () => {
+    const splits = [{ user_id: "a" }, { user_id: "b" }, { user_id: "c" }];
+    expect(participantAmount({ ...base, splits }, "a")).toBe(333);
+  });
+  it("reads exact amounts and derives percentage and share amounts", () => {
+    expect(
+      participantAmount(
+        {
+          amount: 1000,
+          split_mode: "EXACT",
+          splits: [{ user_id: "a", amount: 250 }],
+        },
+        "a",
+      ),
+    ).toBe(250);
+    expect(
+      participantAmount(
+        {
+          amount: 1000,
+          split_mode: "PERCENTAGE",
+          splits: [{ user_id: "a", percentage: 33.33 }],
+        },
+        "a",
+      ),
+    ).toBe(333);
+    expect(
+      participantAmount(
+        {
+          amount: 1000,
+          split_mode: "SHARES",
+          splits: [
+            { user_id: "a", shares: 2 },
+            { user_id: "b", shares: 1 },
+          ],
+        },
+        "a",
+      ),
+    ).toBe(667);
+  });
+  it("is null when the rule lacks its value", () => {
+    expect(
+      participantAmount(
+        { amount: 1000, split_mode: "EXACT", splits: [{ user_id: "a" }] },
+        "a",
+      ),
+    ).toBeNull();
+    expect(
+      participantAmount(
+        { amount: 1000, split_mode: "SHARES", splits: [{ user_id: "a" }] },
+        "a",
+      ),
+    ).toBeNull();
+  });
+});
+
+describe("shareOf", () => {
+  it("is the participant amount, or 0 when that is unknown", () => {
+    expect(
+      shareOf(
+        {
+          amount: 1000,
+          split_mode: "EXACT",
+          splits: [{ user_id: "a", amount: 400 }],
+        },
+        "a",
+      ),
+    ).toBe(400);
+    expect(shareOf({ amount: 1000, split_mode: "EQUAL" }, "a")).toBe(0);
+    expect(
+      shareOf(
+        { amount: 1000, split_mode: "EQUAL", splits: [{ user_id: "b" }] },
+        "a",
+      ),
+    ).toBe(0);
+  });
+});
+
+describe("toMajor", () => {
+  it("is the major-unit string an input holds", () => {
+    expect(toMajor(1250)).toBe("12.5");
+    expect(toMajor(100)).toBe("1");
+    expect(toMajor(0)).toBe("0");
+    expect(toMinor(toMajor(123456))).toBe(123456);
+  });
+});
+
+describe("splitUnit and SPLIT_LABELS", () => {
+  it("names the unit each mode is typed in", () => {
+    expect(splitUnit("EXACT", "NPR")).toBe("NPR");
+    expect(splitUnit("PERCENTAGE", "NPR")).toBe("%");
+    expect(splitUnit("SHARES", "NPR")).toBe("shares");
+    expect(splitUnit("EQUAL", "NPR")).toBe("");
+  });
+  it("has a label set for every mode", () => {
+    for (const mode of SPLIT_MODES) {
+      expect(SPLIT_LABELS[mode].short).toBeTruthy();
+      expect(SPLIT_LABELS[mode].title).toMatch(/^Split /);
+    }
+    expect(SPLIT_LABELS.EXACT.prompt("NPR")).toBe("Enter each share in NPR");
+    expect(SPLIT_LABELS.EQUAL.prompt("NPR")).toBe("");
+  });
+});
+
+describe("splitValuesOf", () => {
+  it("is empty for an equal split or one without splits", () => {
+    expect(
+      splitValuesOf({
+        amount: 1000,
+        split_mode: "EQUAL",
+        splits: [{ user_id: "a" }],
+      }),
+    ).toEqual({});
+    expect(splitValuesOf({ amount: 1000, split_mode: "EXACT" })).toEqual({});
+  });
+  it("holds each mode's value as typed text", () => {
+    expect(
+      splitValuesOf({
+        amount: 1000,
+        split_mode: "EXACT",
+        splits: [{ user_id: "a", amount: 650 }, { user_id: "b" }],
+      }),
+    ).toEqual({ a: "6.5" });
+    expect(
+      splitValuesOf({
+        amount: 1000,
+        split_mode: "PERCENTAGE",
+        splits: [{ user_id: "a", percentage: 33.33 }],
+      }),
+    ).toEqual({ a: "33.33" });
+    expect(
+      splitValuesOf({
+        amount: 1000,
+        split_mode: "SHARES",
+        splits: [{ user_id: "a", shares: 2 }],
+      }),
+    ).toEqual({ a: "2" });
   });
 });

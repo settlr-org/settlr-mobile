@@ -12,6 +12,7 @@ import {
   Header,
   Screen,
   createStyles,
+  radius,
   space,
   type,
   useTheme,
@@ -22,7 +23,7 @@ const useStyles = createStyles((c) => ({
   glyph: {
     width: 56,
     height: 56,
-    borderRadius: 28,
+    borderRadius: radius.pill,
     backgroundColor: c.brandSoft,
     alignItems: "center",
     justifyContent: "center",
