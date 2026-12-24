@@ -21,6 +21,8 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Button, IconButton } from "./Controls";
+import { ListRow } from "./Data";
+import { Card } from "./Layout";
 import {
   control,
   createStyles,
@@ -448,4 +450,82 @@ export function useToast() {
   const show = useContext(ToastContext);
   if (!show) throw new Error("useToast needs ToastProvider");
   return show;
+}
+
+const useChooserStyles = createStyles(() => ({
+  dot: { width: 12, height: 12, borderRadius: 6 },
+}));
+function ChooserDot({ color }: { color: string }) {
+  const s = useChooserStyles();
+  return <View style={[s.dot, { backgroundColor: color }]} />;
+}
+
+export type ChooserOption<T extends string> = {
+  value: T;
+  label: string;
+  meta?: string;
+  color?: string | null;
+  leading?: ReactNode;
+};
+
+/** A single-choice chooser in a sheet; picking a row closes it. */
+export function ChooserSheet<T extends string>({
+  visible,
+  title,
+  options,
+  value,
+  onChange,
+  onClose,
+  allowNone,
+  testID,
+}: {
+  visible: boolean;
+  title: string;
+  options: ChooserOption<T>[];
+  value: T | "";
+  onChange: (value: T | "") => void;
+  onClose: () => void;
+  allowNone?: string;
+  testID?: string;
+}) {
+  const pick = (next: T | "") => {
+    onChange(next);
+    onClose();
+  };
+  const rows = options.length + (allowNone ? 1 : 0);
+  return (
+    <Sheet visible={visible} title={title} onClose={onClose} testID={testID}>
+      <Card flush>
+        {allowNone ? (
+          <ListRow
+            title={allowNone}
+            selected={!value}
+            onPress={() => pick("")}
+            chevron={false}
+            last={rows === 1}
+            testID={testID ? `${testID}-none` : undefined}
+          />
+        ) : null}
+        {options.map((option, i) => (
+          <ListRow
+            key={option.value}
+            leading={
+              option.color ? (
+                <ChooserDot color={option.color} />
+              ) : (
+                option.leading
+              )
+            }
+            title={option.label}
+            meta={option.meta}
+            selected={value === option.value}
+            onPress={() => pick(option.value)}
+            chevron={false}
+            last={i === options.length - 1}
+            testID={testID ? `${testID}-${option.value}` : undefined}
+          />
+        ))}
+      </Card>
+    </Sheet>
+  );
 }

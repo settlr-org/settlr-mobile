@@ -23,6 +23,7 @@ import {
   ListRow,
   radius,
   Screen,
+  Section,
   Sheet,
   SkeletonRows,
   useTheme,
@@ -184,93 +185,98 @@ export default function Groups() {
         <ErrorNotice message={error} retry={() => void load()} />
       ) : null}
 
-      {loading ? (
-        <Card flush>
-          <SkeletonRows count={4} />
-        </Card>
-      ) : !data ? (
-        <ErrorState message={error} retry={() => void load()} />
-      ) : groups.length ? (
-        <Card flush accessibilityLabel="Your groups">
-          {groups.map((group, i) => {
-            const balance = balances[group.id] || 0;
-            const label =
-              balance > 0
-                ? "You are owed"
-                : balance < 0
-                  ? "You owe"
-                  : "Settled";
-            return (
-              <ListRow
-                key={group.id}
-                leading={
-                  <View style={s.iconSquare}>
-                    <AntDesign
-                      name={typeIcon(group.group_type)}
-                      size={18}
-                      color={colors.primaryStrong}
-                    />
-                  </View>
-                }
-                title={group.name}
-                meta={`${(group.group_type || "GROUP").toUpperCase()} · ${group.currency} · ${
-                  group.description ||
-                  "Shared expenses, balances and repayments."
-                }`}
-                trailing={
-                  <>
-                    {balance !== 0 ? (
-                      <Amount
-                        minor={balance}
-                        currency={group.currency}
-                        tone="auto"
-                        sign="always"
+      <Section
+        title="Your groups"
+        meta={loading ? undefined : `${groups.length} active`}
+      >
+        {loading ? (
+          <Card flush>
+            <SkeletonRows count={4} />
+          </Card>
+        ) : !data ? (
+          <ErrorState message={error} retry={() => void load()} />
+        ) : groups.length ? (
+          <Card flush>
+            {groups.map((group, i) => {
+              const balance = balances[group.id] || 0;
+              const label =
+                balance > 0
+                  ? "You are owed"
+                  : balance < 0
+                    ? "You owe"
+                    : "Settled";
+              return (
+                <ListRow
+                  key={group.id}
+                  leading={
+                    <View style={s.iconSquare}>
+                      <AntDesign
+                        name={typeIcon(group.group_type)}
+                        size={18}
+                        color={colors.primaryStrong}
                       />
-                    ) : null}
-                    <Badge
-                      tone={
-                        balance > 0
-                          ? "positive"
-                          : balance < 0
-                            ? "negative"
-                            : "neutral"
-                      }
-                    >
-                      {label}
-                    </Badge>
-                  </>
-                }
-                onPress={() => router.push(`/groups/${group.id}`)}
-                accessibilityLabel={`${group.name}, ${label}${
-                  balance !== 0
-                    ? ` ${formatAmount(Math.abs(balance), group.currency)}`
-                    : ""
-                }`}
-                testID={`group-row-${group.id}`}
-                last={i === groups.length - 1}
-              />
-            );
-          })}
-        </Card>
-      ) : (
-        <Card>
-          <EmptyState
-            icon="team"
-            title="Create your first group"
-            text="Start with a home, a trip or any shared expense. Add members, then record your first expense."
-            action={
-              <Button
-                label="New group"
-                variant="primary"
-                icon="plus"
-                onPress={open}
-                testID="groups-empty-create"
-              />
-            }
-            testID="groups-empty"
-          />
-        </Card>
-      )}
+                    </View>
+                  }
+                  title={group.name}
+                  meta={`${(group.group_type || "GROUP").toUpperCase()} · ${group.currency} · ${
+                    group.description ||
+                    "Shared expenses, balances and repayments."
+                  }`}
+                  trailing={
+                    <>
+                      {balance !== 0 ? (
+                        <Amount
+                          minor={balance}
+                          currency={group.currency}
+                          tone="auto"
+                          sign="always"
+                        />
+                      ) : null}
+                      <Badge
+                        tone={
+                          balance > 0
+                            ? "positive"
+                            : balance < 0
+                              ? "negative"
+                              : "neutral"
+                        }
+                      >
+                        {label}
+                      </Badge>
+                    </>
+                  }
+                  onPress={() => router.push(`/groups/${group.id}`)}
+                  accessibilityLabel={`${group.name}, ${label}${
+                    balance !== 0
+                      ? ` ${formatAmount(Math.abs(balance), group.currency)}`
+                      : ""
+                  }`}
+                  testID={`group-row-${group.id}`}
+                  last={i === groups.length - 1}
+                />
+              );
+            })}
+          </Card>
+        ) : (
+          <Card>
+            <EmptyState
+              icon="team"
+              title="Create your first group"
+              text="Start with a home, a trip or any shared expense. Add members, then record your first expense."
+              action={
+                <Button
+                  label="New group"
+                  variant="primary"
+                  icon="plus"
+                  onPress={open}
+                  testID="groups-empty-create"
+                />
+              }
+              testID="groups-empty"
+            />
+          </Card>
+        )}
+      </Section>
 
       <Sheet
         visible={show}
@@ -309,6 +315,16 @@ export default function Groups() {
           error={nameError}
         />
         <Input
+          label="Description"
+          optional
+          testID="group-description"
+          value={description}
+          onChangeText={setDescription}
+          placeholder="What is this group for?"
+          multiline
+          numberOfLines={3}
+        />
+        <Input
           label="Currency"
           testID="group-currency"
           value={currency}
@@ -336,16 +352,6 @@ export default function Groups() {
             ))}
           </ChipRow>
         </Field>
-        <Input
-          label="Description"
-          optional
-          testID="group-description"
-          value={description}
-          onChangeText={setDescription}
-          placeholder="What is this group for?"
-          multiline
-          numberOfLines={3}
-        />
         <Input
           label="House rules / Info"
           optional

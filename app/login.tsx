@@ -12,6 +12,7 @@ import {
   Input,
   LinkText,
   Screen,
+  useKeyboardShown,
   Stack,
   createStyles,
   radius,
@@ -26,14 +27,20 @@ const useStyles = createStyles((c) => ({
     paddingVertical: space[5],
     gap: space[5],
   },
-  logo: {
-    width: 56,
-    height: 56,
-    alignSelf: "center",
-    borderRadius: radius.md,
+  brandRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: space[3],
   },
-  brand: { ...type.display, color: c.ink, textAlign: "center" },
-  tagline: { ...type.meta, color: c.muted, textAlign: "center" },
+  logo: { width: 40, height: 40, borderRadius: radius.sm },
+  brand: { ...type.title, color: c.ink },
+  tagline: {
+    ...type.meta,
+    color: c.muted,
+    textAlign: "center",
+    marginTop: space[1],
+  },
   eyebrow: {
     ...type.caption,
     color: c.muted,
@@ -55,6 +62,7 @@ const focusable = (ref: FieldRef) => ({ ref }) as object;
 export default function Login() {
   const { next } = useLocalSearchParams<{ next?: string }>();
   const s = useStyles();
+  const keyboardShown = useKeyboardShown();
   const emailInput = useRef<ComponentRef<typeof TextInput>>(null);
   const passwordInput = useRef<ComponentRef<typeof TextInput>>(null);
   const { signIn, signInWithGoogle } = useSession();
@@ -144,17 +152,21 @@ export default function Login() {
         keyboardDismissMode="on-drag"
         showsVerticalScrollIndicator={false}
       >
-        <View>
-          <Image
-            source={require("../assets/icon.png")}
-            style={s.logo}
-            accessibilityLabel="Settlr"
-          />
-          <Text style={s.brand} accessibilityRole="header">
-            Settlr
-          </Text>
-          <Text style={s.tagline}>Shared money, made clear.</Text>
-        </View>
+        {!keyboardShown && (
+          <View>
+            <View style={s.brandRow}>
+              <Image
+                source={require("../assets/icon.png")}
+                style={s.logo}
+                accessibilityLabel="Settlr"
+              />
+              <Text style={s.brand} accessibilityRole="header">
+                Settlr
+              </Text>
+            </View>
+            <Text style={s.tagline}>Shared money, made clear.</Text>
+          </View>
+        )}
         <Card hero>
           <Stack gap={4}>
             <View>

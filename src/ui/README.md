@@ -44,3 +44,15 @@ scales from `settlr-design/docs/LAYOUT_SPEC.md`.
    `FormActions` in the `Screen` footer.
 4. Money is `Amount`; people are `Avatar`; states are `Badge`.
 5. Keep every `testID` the Maestro flows use (`maestro/flows`).
+
+## Additions
+
+- `ChooserSheet({ visible, title, options, value, onChange, onClose, allowNone?, testID? })`:
+  a single-choice list in a Sheet, the partner of `PickerField`. Options carry
+  `value`, `label`, `meta?`, `color?` or `leading?`. Rows close the sheet.
+- `useKeyboardShown()`: true while the soft keyboard is up, so a screen can
+  hide decoration (the auth brand) and keep its form in view.
+- `Header small`: the title at the title size, for stack screens whose hero
+  carries the weight.
+- Auth screens (login, forgot, reset, verify) are the one exception to rule 1:
+  they centre a brand mark and a card on the canvas and have no `Header`.

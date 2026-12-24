@@ -449,70 +449,8 @@ export function ColorDot({ color }: { color?: string | null }) {
   return <View style={[s.dot, color ? { backgroundColor: color } : null]} />;
 }
 
-export type Option<T extends string> = {
-  value: T;
-  label: string;
-  meta?: string;
-  color?: string | null;
-};
-
-/** A single-choice chooser in a sheet; rows close it. */
-export function OptionSheet<T extends string>({
-  visible,
-  title,
-  options,
-  value,
-  onChange,
-  onClose,
-  allowNone,
-  testID,
-}: {
-  visible: boolean;
-  title: string;
-  options: Option<T>[];
-  value: T | "";
-  onChange: (value: T | "") => void;
-  onClose: () => void;
-  allowNone?: string;
-  testID?: string;
-}) {
-  const pick = (next: T | "") => {
-    onChange(next);
-    onClose();
-  };
-  const rows = options.length + (allowNone ? 1 : 0);
-  return (
-    <Sheet visible={visible} title={title} onClose={onClose} testID={testID}>
-      <Card flush>
-        {allowNone ? (
-          <ListRow
-            title={allowNone}
-            selected={!value}
-            onPress={() => pick("")}
-            chevron={false}
-            last={rows === 1}
-            testID={testID ? `${testID}-none` : undefined}
-          />
-        ) : null}
-        {options.map((option, i) => (
-          <ListRow
-            key={option.value}
-            leading={
-              option.color ? <ColorDot color={option.color} /> : undefined
-            }
-            title={option.label}
-            meta={option.meta}
-            selected={value === option.value}
-            onPress={() => pick(option.value)}
-            chevron={false}
-            last={i === options.length - 1}
-            testID={testID ? `${testID}-${option.value}` : undefined}
-          />
-        ))}
-      </Card>
-    </Sheet>
-  );
-}
+export type { ChooserOption as Option } from "../ui";
+export { ChooserSheet as OptionSheet } from "../ui";
 
 /** Swatches from the wallet palette. */
 export function ColourPicker({
