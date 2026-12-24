@@ -61,6 +61,7 @@ export type Category = {
   name: string;
   icon?: string;
   color?: string;
+  is_system?: boolean;
 };
 export type Debt = { from_user: string; to_user: string; amount: number };
 export type Settlement = {
@@ -170,6 +171,32 @@ export const initials = (name = "You") =>
     .map((part) => part[0])
     .join("")
     .toUpperCase();
+
+/** "2026-12-16" or an ISO timestamp as "Dec 16" (with the year when it differs). */
+export const shortDate = (value: string) => {
+  const date = new Date(
+    /^\d{4}-\d{2}-\d{2}$/.test(value) ? `${value}T00:00:00` : value,
+  );
+  if (Number.isNaN(date.getTime())) return value;
+  const sameYear = date.getFullYear() === new Date().getFullYear();
+  return date.toLocaleDateString(undefined, {
+    month: "short",
+    day: "numeric",
+    ...(sameYear ? {} : { year: "numeric" }),
+  });
+};
+
+/** A timestamp as "Dec 22, 11:49 PM". */
+export const shortDateTime = (value: string) => {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  return date.toLocaleString(undefined, {
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+};
 
 export const labelize = (value: string) =>
   value

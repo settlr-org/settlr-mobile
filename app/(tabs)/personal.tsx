@@ -27,7 +27,7 @@ import {
   styles,
 } from "../../src/ui";
 import type { Category, PersonalExpense } from "../../src/types";
-import { money } from "../../src/types";
+import { money, shortDate } from "../../src/types";
 
 type Stats = {
   total: number;
@@ -40,6 +40,10 @@ const today = () => new Date().toISOString().slice(0, 10);
 export default function Personal() {
   const params = useLocalSearchParams<{ new?: string }>();
   const month = today().slice(0, 7);
+  const monthLabel = new Date(`${month}-01T00:00:00`).toLocaleDateString(
+    undefined,
+    { month: "short", year: "numeric" },
+  );
   const [expenses, setExpenses] = useState<PersonalExpense[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [stats, setStats] = useState<Stats>();
@@ -84,10 +88,18 @@ export default function Personal() {
     }, [load]),
   );
 
+  const ownCategories = useMemo(
+    () => categories.filter((c) => !c.is_system),
+    [categories],
+  );
+  const systemCategories = useMemo(
+    () => categories.filter((c) => c.is_system),
+    [categories],
+  );
   const budgetPercent = useMemo(
     () =>
       budget?.amount
-        ? Math.min(100, Math.round(((stats?.total || 0) / budget.amount) * 100))
+        ? Math.round(((stats?.total || 0) / budget.amount) * 100)
         : 0,
     [budget, stats],
   );
@@ -133,13 +145,17 @@ export default function Personal() {
           </Text>
           <Text style={local.metricHelp}>
             {expenses.length} expense{expenses.length === 1 ? "" : "s"} ·{" "}
-            {month}
+            {monthLabel}
           </Text>
         </Card>
         <Card style={local.metric}>
           <Text style={local.metricLabel}>MONTHLY BUDGET</Text>
           <Text
-            style={[local.metricValue, !budget && local.metricMuted]}
+            style={[
+              local.metricValue,
+              !budget && local.metricMuted,
+              budgetPercent > 100 && local.metricOver,
+            ]}
             numberOfLines={1}
             adjustsFontSizeToFit
           >
@@ -148,7 +164,11 @@ export default function Personal() {
           <Text
             style={[local.percent, budgetPercent >= 90 && local.percentWarning]}
           >
-            {budget ? `${budgetPercent}% used` : "Tap to set a budget"}
+            {!budget
+              ? "Tap to set a budget"
+              : budgetPercent > 100
+                ? `${money((stats?.total || 0) - budget.amount, budget.currency)} over`
+                : `${budgetPercent}% used · ${money(budget.amount - (stats?.total || 0), budget.currency)} left`}
           </Text>
         </Card>
       </View>
@@ -254,7 +274,7 @@ export default function Personal() {
                 {expense.description}
               </Text>
               <Text style={local.meta} numberOfLines={1}>
-                {expense.expense_date} ·{" "}
+                {shortDate(expense.expense_date)} ·{" "}
                 {categories.find((c) => c.id === expense.category_id)?.name ||
                   "Uncategorized"}
               </Text>
@@ -299,19 +319,26 @@ export default function Personal() {
         <Text style={local.sectionTitle}>Categories</Text>
         <Text style={local.sectionHelp}>Group your personal spending.</Text>
         <CategoryCreator onSaved={load} />
-        {categories.map((category) => (
-          <View key={category.id} style={local.category}>
-            <View
-              style={[
-                local.dot,
-                { backgroundColor: category.color || colors.teal },
-              ]}
-            />
-            <Text style={local.rowTitle} numberOfLines={1}>
-              {category.name}
-            </Text>
-          </View>
-        ))}
+        {ownCategories.length ? (
+          <>
+            <Text style={local.fieldLabel}>Yours</Text>
+            <View style={local.categoryWrap}>
+              {ownCategories.map((category) => (
+                <CategoryChip key={category.id} category={category} />
+              ))}
+            </View>
+          </>
+        ) : null}
+        {systemCategories.length ? (
+          <>
+            <Text style={local.fieldLabel}>Built in</Text>
+            <View style={local.categoryWrap}>
+              {systemCategories.map((category) => (
+                <CategoryChip key={category.id} category={category} />
+              ))}
+            </View>
+          </>
+        ) : null}
         {!categories.length ? (
           <Text style={local.meta}>No categories yet. Create one above.</Text>
         ) : null}
@@ -412,7 +439,7 @@ function ExpenseEditor({
           style={{ flex: 1, width: "100%" }}
         >
           <ScrollView
-            contentContainerStyle={{ padding: 16 }}
+            contentContainerStyle={{ padding: 16, paddingBottom: 96 }}
             keyboardShouldPersistTaps="handled"
             keyboardDismissMode="on-drag"
             showsVerticalScrollIndicator={false}
@@ -473,6 +500,7 @@ function ExpenseEditor({
                   onPress={() => void save()}
                 />
               </View>
+              {error ? <ErrorNotice message={error} /> : null}
               <Text style={local.optionalDetails}>Optional details</Text>
               <Field
                 label="Date"
@@ -492,7 +520,11 @@ function ExpenseEditor({
               {categories.length ? (
                 <View style={{ gap: 8 }}>
                   <Text style={local.fieldLabel}>Category</Text>
-                  <View style={local.chips}>
+                  <ScrollView
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    contentContainerStyle={local.chipRow}
+                  >
                     {categories.map((item) => {
                       const active = category === item.id;
                       return (
@@ -514,10 +546,9 @@ function ExpenseEditor({
                         </Pressable>
                       );
                     })}
-                  </View>
+                  </ScrollView>
                 </View>
               ) : null}
-              {error ? <ErrorNotice message={error} /> : null}
             </Card>
           </ScrollView>
         </KeyboardAvoidingView>
@@ -642,6 +673,19 @@ function BudgetEditor({
   );
 }
 
+function CategoryChip({ category }: { category: Category }) {
+  return (
+    <View style={local.category}>
+      <View
+        style={[local.dot, { backgroundColor: category.color || colors.teal }]}
+      />
+      <Text style={local.rowTitle} numberOfLines={1}>
+        {category.name}
+      </Text>
+    </View>
+  );
+}
+
 function CategoryCreator({ onSaved }: { onSaved: () => Promise<void> }) {
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
@@ -726,6 +770,7 @@ const local = StyleSheet.create({
     lineHeight: 22,
   },
   metricMuted: { color: colors.muted, fontSize: 14 },
+  metricOver: { color: colors.coral },
   metricHelp: {
     color: colors.muted,
     fontSize: 10,
@@ -775,7 +820,7 @@ const local = StyleSheet.create({
   },
   meta: { color: colors.muted, fontSize: 11, lineHeight: 14 },
   amount: {
-    color: colors.teal,
+    color: colors.ink,
     fontSize: 13,
     fontWeight: "800",
     flexShrink: 0,
@@ -787,11 +832,18 @@ const local = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+  categoryWrap: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
   category: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 9,
+    gap: 7,
     paddingVertical: 6,
+    paddingHorizontal: 10,
+    borderWidth: 1,
+    borderColor: colors.line,
+    borderRadius: 999,
+    backgroundColor: colors.paper,
+    maxWidth: "100%",
   },
   dot: { width: 9, height: 9, borderRadius: 5 },
   sheet: { gap: 12 },
@@ -828,7 +880,7 @@ const local = StyleSheet.create({
     fontWeight: "700",
     marginBottom: 6,
   },
-  chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  chipRow: { gap: 8, paddingVertical: 2, paddingRight: 12 },
   chip: {
     borderWidth: 1,
     borderColor: colors.line,

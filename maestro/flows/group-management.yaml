@@ -39,14 +39,24 @@ appId: com.settlr.app
 - tapOn:
     id: "recurring-description"
 - inputText: "Maestro monthly rent"
+# Close the keyboard first: it covers the amount field and the tap would type into the description.
+- hideKeyboard
 - tapOn:
     id: "recurring-amount"
 - inputText: "40.00"
 - hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: "recurring-submit"
+    direction: DOWN
+    timeout: 10000
 - tapOn:
     id: "recurring-submit"
-- extendedWaitUntil:
-    visible: "Maestro monthly rent"
+# Schedules list above the form, so the new row is further up the page.
+- scrollUntilVisible:
+    element:
+      text: "Maestro monthly rent"
+    direction: UP
     timeout: 10000
 - tapOn: "Pause"
 - extendedWaitUntil:

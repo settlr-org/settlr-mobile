@@ -9,9 +9,10 @@ import {
   Text,
   View,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
 import { apiFetch } from "../../src/api";
-import { colors, type } from "../../src/theme";
+import { colors } from "../../src/theme";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { Empty, ErrorNotice, PageTitle } from "../../src/ui";
 type Event = {
   id: string;
   type: string;
@@ -68,7 +69,7 @@ export default function Activity() {
     {},
   );
   return (
-    <SafeAreaView style={s.safe}>
+    <SafeAreaView style={s.safe} edges={["top"]}>
       <ScrollView
         refreshControl={
           <RefreshControl
@@ -78,11 +79,16 @@ export default function Activity() {
           />
         }
         contentContainerStyle={s.page}
+        showsVerticalScrollIndicator={false}
       >
-        <Text style={s.eyebrow}>HISTORY</Text>
-        <Text style={s.title}>Activity</Text>
-        <Text style={s.muted}>Everything your groups have shared</Text>
-        {error ? <Text style={s.error}>{error}</Text> : null}
+        <PageTitle
+          eyebrow="HISTORY"
+          title="Activity"
+          description="Everything your groups have shared."
+        />
+        {error ? (
+          <ErrorNotice message={error} retry={() => void load()} />
+        ) : null}
         {loading ? (
           <ActivityIndicator style={{ marginTop: 30 }} color={colors.teal} />
         ) : (
@@ -98,11 +104,13 @@ export default function Activity() {
                       color={colors.teal}
                     />
                   </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={s.name}>
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Text style={s.name} numberOfLines={2}>
                       {e.payload?.description || readableType(e.type)}
                     </Text>
-                    <Text style={s.detail}>{readableType(e.type)}</Text>
+                    {e.payload?.description ? (
+                      <Text style={s.detail}>{readableType(e.type)}</Text>
+                    ) : null}
                   </View>
                 </View>
               ))}
@@ -110,13 +118,11 @@ export default function Activity() {
           ))
         )}
         {!loading && !events.length ? (
-          <View style={s.empty}>
-            <AntDesign name="profile" size={28} color={colors.teal} />
-            <Text style={s.name}>No activity yet</Text>
-            <Text style={s.emptyCopy}>
-              Expenses and settlements will appear here.
-            </Text>
-          </View>
+          <Empty
+            icon="profile"
+            title="No activity yet"
+            text="Expenses and settlements will appear here."
+          />
         ) : null}
       </ScrollView>
     </SafeAreaView>
@@ -124,33 +130,16 @@ export default function Activity() {
 }
 const s = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.cream },
-  page: { padding: 20, paddingBottom: 110 },
-  eyebrow: {
-    fontSize: 9,
-    letterSpacing: 2,
-    color: colors.teal,
-    fontWeight: "800",
-  },
-  title: {
-    fontFamily: type.title,
-    fontSize: 32,
-    color: colors.ink,
-    marginTop: 3,
-  },
-  muted: {
-    color: colors.muted,
-    fontSize: 10,
-    marginTop: 5,
-  },
+  page: { padding: 12, paddingBottom: 72 },
   item: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 13,
-    paddingVertical: 16,
+    gap: 12,
+    paddingVertical: 12,
     borderBottomWidth: 1,
     borderBottomColor: colors.line,
   },
-  dayGroup: { marginTop: 23 },
+  dayGroup: { marginTop: 16 },
   day: {
     color: colors.muted,
     fontSize: 10,
@@ -169,22 +158,13 @@ const s = StyleSheet.create({
   },
   name: {
     fontWeight: "800",
-    fontSize: 12,
+    fontSize: 13,
+    lineHeight: 18,
     color: colors.ink,
   },
   detail: {
     color: colors.muted,
-    fontSize: 10,
-    marginTop: 4,
+    fontSize: 11,
+    marginTop: 3,
   },
-  error: { color: colors.coral, fontSize: 11, marginTop: 14 },
-  empty: {
-    backgroundColor: colors.paper,
-    borderRadius: 18,
-    padding: 35,
-    alignItems: "center",
-    gap: 12,
-    marginTop: 24,
-  },
-  emptyCopy: { color: colors.muted, fontSize: 11, textAlign: "center" },
 });

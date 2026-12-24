@@ -52,6 +52,7 @@ export default function Search() {
   return (
     <Screen>
       <PageTitle
+        back
         eyebrow="FIND ANYTHING"
         title="Search"
         description="People, groups, and expenses in one place."
@@ -67,7 +68,7 @@ export default function Search() {
         />
         <Button
           label={busy ? "Searching…" : "Search"}
-          icon="search1"
+          icon="search"
           disabled={busy}
           onPress={() => void search()}
         />
@@ -96,7 +97,7 @@ export default function Search() {
         </>
       ) : (
         <Empty
-          icon="search1"
+          icon="search"
           title="Start a search"
           text="Search by a person, group, or expense name."
         />

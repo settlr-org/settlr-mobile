@@ -327,12 +327,31 @@ export default function Add() {
             accessibilityLabel="Personal expense, keep in your budget"
           >
             <View style={s.choiceIcon}>
-              <AntDesign name="wallet" size={20} color={colors.teal} />
+              <AntDesign name="pie-chart" size={20} color={colors.teal} />
             </View>
             <View style={{ flex: 1, minWidth: 0 }}>
               <Text style={s.choiceTitle}>Personal expense</Text>
               <Text style={s.help}>
                 Keep it in your personal budget. No splitting.
+              </Text>
+            </View>
+            <AntDesign name="right" size={14} color={colors.muted} />
+          </Pressable>
+
+          <Pressable
+            style={({ pressed }) => [s.choice, pressed && s.choicePressed]}
+            onPress={() => router.replace("/wallet/transaction")}
+            accessibilityRole="button"
+            accessibilityLabel="Wallet transaction, income, expense or transfer between your accounts"
+            testID="add-wallet"
+          >
+            <View style={s.choiceIcon}>
+              <AntDesign name="wallet" size={20} color={colors.teal} />
+            </View>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text style={s.choiceTitle}>Wallet transaction</Text>
+              <Text style={s.help}>
+                Income, spending or a transfer between your own accounts.
               </Text>
             </View>
             <AntDesign name="right" size={14} color={colors.muted} />
@@ -554,7 +573,6 @@ export default function Add() {
                   );
                 })}
               </ScrollView>
-
               <Text style={s.label}>Date</Text>
               <TextInput
                 testID="expense-date"

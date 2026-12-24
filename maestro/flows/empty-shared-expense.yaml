@@ -5,7 +5,7 @@ appId: com.settlr.app
 - launchApp:
     clearState: false
 - extendedWaitUntil:
-    visible: "Overview"
+    visible: "Home"
     timeout: 10000
 - tapOn: "Add expense"
 - extendedWaitUntil:

@@ -13,7 +13,7 @@ import {
   PageTitle,
   Screen,
 } from "../src/ui";
-import type { Notification } from "../src/types";
+import { shortDateTime, type Notification } from "../src/types";
 
 export default function Notifications() {
   const [items, setItems] = useState<Notification[]>([]);
@@ -56,12 +56,17 @@ export default function Notifications() {
   return (
     <Screen>
       <PageTitle
+        back
         eyebrow="INBOX"
         title="Notifications"
         description="Invites, expenses, settlements, and requests."
         action={
           unread ? (
-            <Button label="Read all" secondary onPress={() => void read()} />
+            <Button
+              label="Mark all read"
+              secondary
+              onPress={() => void read()}
+            />
           ) : undefined
         }
       />
@@ -92,16 +97,14 @@ export default function Notifications() {
               <View style={{ flex: 1 }}>
                 <Text style={s.title}>{item.title}</Text>
                 <Text style={s.body}>{item.body}</Text>
-                <Text style={s.when}>
-                  {new Date(item.created_at).toLocaleString()}
-                </Text>
+                <Text style={s.when}>{shortDateTime(item.created_at)}</Text>
               </View>
               {!item.read_at ? <View style={s.dot} /> : null}
             </Pressable>
           ))}
           {!items.length ? (
             <Empty
-              icon="bells"
+              icon="bell"
               title="Your inbox is clear"
               text="New updates will appear here."
             />

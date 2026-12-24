@@ -174,14 +174,15 @@ const s = StyleSheet.create({
   },
   backText: { color: colors.teal, fontSize: 12, fontWeight: "800" },
   eyebrow: {
-    fontSize: 9,
-    letterSpacing: 2,
+    fontSize: 10,
+    letterSpacing: 1.6,
     color: colors.teal,
     fontWeight: "800",
   },
   title: {
     fontFamily: type.title,
-    fontSize: 32,
+    fontSize: 22,
+    lineHeight: 28,
     color: colors.ink,
     marginTop: 4,
   },

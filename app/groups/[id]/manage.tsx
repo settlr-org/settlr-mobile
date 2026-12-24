@@ -1,6 +1,6 @@
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useState } from "react";
-import { StyleSheet, Switch, Text, View } from "react-native";
+import { ScrollView, StyleSheet, Switch, Text, View } from "react-native";
 import { apiFetch } from "../../../src/api";
 import { shareApiFile } from "../../../src/files";
 import { useSession } from "../../../src/session";
@@ -22,7 +22,7 @@ import type {
   Group,
   Member,
 } from "../../../src/types";
-import { labelize, money } from "../../../src/types";
+import { labelize, money, shortDate } from "../../../src/types";
 
 type Recurring = {
   id: string;
@@ -197,6 +197,7 @@ export default function GroupManage() {
   return (
     <Screen>
       <PageTitle
+        back
         eyebrow="GROUP CONTROL ROOM"
         title={group?.name || "Group settings"}
         description="Manage this shared ledger."
@@ -334,7 +335,7 @@ export default function GroupManage() {
           <View style={s.row} key={member.id}>
             <View style={{ flex: 1 }}>
               <Text style={s.item}>{member.name}</Text>
-              <Text style={s.meta}>{member.role}</Text>
+              <Text style={s.meta}>{labelize(member.role)}</Text>
             </View>
             {admin && member.id !== user?.id && member.role !== "OWNER" ? (
               <View style={s.memberActions}>
@@ -549,7 +550,7 @@ function RecurringPanel({
           method: "POST",
           body: JSON.stringify({
             name: newCategoryName.trim(),
-            icon: "repeat",
+            icon: "sync",
             color: colors.teal,
           }),
         });
@@ -596,6 +597,40 @@ function RecurringPanel({
   return (
     <Card>
       <Text style={s.section}>Recurring expenses</Text>
+      {recurring.length ? (
+        <>
+          {recurring.map((item) => (
+            <View style={s.row} key={item.id}>
+              <View style={{ flex: 1 }}>
+                <Text style={s.item}>{item.description}</Text>
+                <Text style={s.meta}>
+                  {money(item.amount, item.currency)} ·{" "}
+                  {labelize(item.frequency)} · next{" "}
+                  {shortDate(item.next_run_at.slice(0, 10))}
+                </Text>
+              </View>
+              <Button
+                label={item.active ? "Pause" : "Resume"}
+                secondary
+                onPress={() => void onToggle(item, !item.active)}
+              />
+              <ConfirmAction
+                title="Delete recurring expense?"
+                description={`“${item.description}” will no longer be scheduled.`}
+                label="Delete schedule"
+                onConfirm={() => remove(item)}
+              >
+                {(open) => <Button label="Delete" danger onPress={open} />}
+              </ConfirmAction>
+            </View>
+          ))}
+        </>
+      ) : (
+        <Text style={s.meta}>
+          No schedules yet. Create one below and it posts the expense for you.
+        </Text>
+      )}
+      <Text style={s.label}>New schedule</Text>
       <Field
         label="Description"
         testID="recurring-description"
@@ -635,7 +670,11 @@ function RecurringPanel({
       </View>
       <Text style={s.label}>Category</Text>
       {categories.length ? (
-        <View style={s.friendChoices}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={s.chipRow}
+        >
           {categories.map((category) => (
             <Button
               key={category.id}
@@ -644,7 +683,7 @@ function RecurringPanel({
               onPress={() => setCategoryId(category.id)}
             />
           ))}
-        </View>
+        </ScrollView>
       ) : (
         <>
           <Text style={s.meta}>
@@ -659,37 +698,13 @@ function RecurringPanel({
           />
         </>
       )}
+      {error ? <ErrorNotice message={error} /> : null}
       <Button
         testID="recurring-submit"
         label={busy ? "Creating…" : "Create schedule"}
         disabled={busy}
         onPress={() => void create()}
       />
-      {error ? <ErrorNotice message={error} /> : null}
-      {recurring.map((item) => (
-        <View style={s.row} key={item.id}>
-          <View style={{ flex: 1 }}>
-            <Text style={s.item}>{item.description}</Text>
-            <Text style={s.meta}>
-              {money(item.amount, item.currency)} · {labelize(item.frequency)} ·
-              next {item.next_run_at.slice(0, 10)}
-            </Text>
-          </View>
-          <Button
-            label={item.active ? "Pause" : "Resume"}
-            secondary
-            onPress={() => void onToggle(item, !item.active)}
-          />
-          <ConfirmAction
-            title="Delete recurring expense?"
-            description={`“${item.description}” will no longer be scheduled.`}
-            label="Delete schedule"
-            onConfirm={() => remove(item)}
-          >
-            {(open) => <Button label="Delete" danger onPress={open} />}
-          </ConfirmAction>
-        </View>
-      ))}
     </Card>
   );
 }
@@ -717,6 +732,7 @@ const s = StyleSheet.create({
   meta: { color: colors.muted, fontSize: 10 },
   label: { color: colors.ink, fontSize: 11, fontWeight: "800" },
   friendChoices: { flexDirection: "row", flexWrap: "wrap", gap: 7 },
+  chipRow: { gap: 7, paddingVertical: 2, paddingRight: 12 },
   memberActions: {
     flexDirection: "row",
     flexWrap: "wrap",

@@ -36,7 +36,7 @@ import type {
   Settlement,
   Split,
 } from "../../src/types";
-import { labelize, money } from "../../src/types";
+import { initials, labelize, money, shortDate } from "../../src/types";
 
 type Balances = {
   data: { user_id: string; amount: number }[];
@@ -132,6 +132,7 @@ export default function GroupDetail() {
   return (
     <Screen>
       <PageTitle
+        back
         eyebrow="SHARED LEDGER"
         title={group.name}
         titleNumberOfLines={1}
@@ -245,10 +246,10 @@ export default function GroupDetail() {
                   {expense.description}
                 </Text>
                 <Text style={s.meta} numberOfLines={1}>
-                  {expense.expense_date} · paid by{" "}
-                  {names[expense.paid_by] || "Unknown"} ·{" "}
+                  {shortDate(expense.expense_date)} ·{" "}
+                  {names[expense.paid_by] || "Unknown"} paid ·{" "}
                   {expense.split_mode === "EQUAL"
-                    ? "Equal split"
+                    ? "Equal"
                     : labelize(expense.split_mode)}
                 </Text>
               </Pressable>
@@ -397,7 +398,7 @@ export default function GroupDetail() {
             })}
             {!debts.length ? (
               <Empty
-                icon="checkcircleo"
+                icon="check-circle"
                 title="All settled"
                 text="No repayments are needed. Everyone is even."
               />
@@ -432,7 +433,7 @@ export default function GroupDetail() {
             <View style={s.row} key={member.id}>
               <View style={s.avatarSm}>
                 <Text style={s.avatarSmText}>
-                  {(member.name || "?").slice(0, 2).toUpperCase()}
+                  {initials(member.name || "?")}
                 </Text>
               </View>
               <View style={{ flex: 1, minWidth: 0 }}>
@@ -471,7 +472,7 @@ export default function GroupDetail() {
                   {names[settlement.to_user] || "member"}
                 </Text>
                 <Text style={s.meta} numberOfLines={1}>
-                  {settlement.settled_at.slice(0, 10)}
+                  {shortDate(settlement.settled_at.slice(0, 10))}
                   {settlement.note ? ` · ${settlement.note}` : ""}
                 </Text>
               </View>
@@ -774,7 +775,9 @@ function ExpenseComposer({
                       <Pressable
                         key={item}
                         testID={`group-expense-split-${item.toLowerCase()}`}
-                        onPress={() => !disabled && setMode(item)}
+                        onPress={() => {
+                          if (!disabled) setMode(item);
+                        }}
                         disabled={disabled}
                         style={[
                           s.chip,

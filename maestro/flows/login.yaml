@@ -31,6 +31,6 @@ appId: com.settlr.app
 - tapOn:
     id: "auth-submit"
 - extendedWaitUntil:
-    visible: "Overview"
+    visible: "Home"
     timeout: 15000
 - assertVisible: "Home"

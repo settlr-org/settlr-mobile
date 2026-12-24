@@ -12,11 +12,11 @@ import { useSession } from "../../src/session";
 // Parity with web AppShell navigation: friends/activity are first-class on web,
 // on mobile they are accessible via this More hub plus direct deep links /friends /activity /invites.
 const items = [
-  ["Friends", "contacts", "/friends"],
+  ["Friends", "team", "/friends"],
   ["Activity", "bars", "/activity"],
   ["Invites", "mail", "/invites"],
-  ["Search", "search1", "/search"],
-  ["Notifications", "bells", "/notifications"],
+  ["Search", "search", "/search"],
+  ["Notifications", "bell", "/notifications"],
   ["Settings", "setting", "/settings"],
 ] as const;
 

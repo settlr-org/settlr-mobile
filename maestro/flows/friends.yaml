@@ -7,7 +7,7 @@ appId: com.settlr.app
 # The dashboard itself has a "Friends" heading, so tapping that text is not
 # a reliable navigation action.
 - extendedWaitUntil:
-    visible: "Overview"
+    visible: "Home"
     timeout: 10000
 - tapOn: "More"
 - extendedWaitUntil:

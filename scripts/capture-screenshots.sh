@@ -47,7 +47,6 @@ fi
 maestro test \
   --test-output-dir "$SCREENSHOT_DIR" \
   --format junit --output "$REPORT_XML" \
-  "$ROOT/maestro/flows/full-coverage.yaml" \
   "$ROOT/maestro/flows/screenshot-suite.yaml" 2>&1 | tee "$SCREENSHOT_DIR/maestro.log"
 
 # Pull screenshots if maestro stored them in nested dirs

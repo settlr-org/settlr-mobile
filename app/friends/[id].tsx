@@ -93,6 +93,7 @@ export default function FriendDetail() {
   return (
     <Screen>
       <PageTitle
+        back
         eyebrow={ledger ? "CONNECTED FRIEND" : "SETTLR MEMBER"}
         title={person.name}
         description={

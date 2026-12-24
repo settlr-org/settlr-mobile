@@ -1,4 +1,5 @@
 import AntDesign from "@expo/vector-icons/AntDesign";
+import { router } from "expo-router";
 import { ReactNode, useState } from "react";
 import {
   ActivityIndicator,
@@ -6,6 +7,7 @@ import {
   Modal,
   Platform,
   Pressable,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
@@ -19,11 +21,29 @@ import { colors, radius, shadow, space, type } from "./theme";
 export function Screen({
   children,
   scroll = true,
+  footer,
+  onRefresh,
 }: {
   children: ReactNode;
   scroll?: boolean;
+  /** Sticky actions above the home indicator: the primary action stays in the thumb zone. */
+  footer?: ReactNode;
+  /** Pull-to-refresh for data screens. */
+  onRefresh?: () => Promise<void> | void;
 }) {
-  const body = <View style={styles.page}>{children}</View>;
+  const [refreshing, setRefreshing] = useState(false);
+  const refresh = async () => {
+    if (!onRefresh) return;
+    setRefreshing(true);
+    try {
+      await onRefresh();
+    } finally {
+      setRefreshing(false);
+    }
+  };
+  const body = (
+    <View style={[styles.page, !scroll && styles.pageFill]}>{children}</View>
+  );
   return (
     <SafeAreaView style={styles.safe} edges={["top", "bottom"]}>
       <KeyboardAvoidingView
@@ -36,12 +56,23 @@ export function Screen({
             keyboardShouldPersistTaps="handled"
             keyboardDismissMode="on-drag"
             showsVerticalScrollIndicator={false}
+            refreshControl={
+              onRefresh ? (
+                <RefreshControl
+                  refreshing={refreshing}
+                  onRefresh={() => void refresh()}
+                  tintColor={colors.teal}
+                  colors={[colors.teal]}
+                />
+              ) : undefined
+            }
           >
             {body}
           </ScrollView>
         ) : (
           body
         )}
+        {footer ? <View style={styles.footer}>{footer}</View> : null}
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
@@ -53,15 +84,32 @@ export function PageTitle({
   description,
   action,
   titleNumberOfLines,
+  back,
 }: {
   eyebrow?: string;
   title: string;
   description?: string;
   action?: ReactNode;
   titleNumberOfLines?: number;
+  /** Shows a back chevron; use on stack screens that have no tab bar. */
+  back?: boolean;
 }) {
   return (
     <View style={styles.titleRow} accessibilityRole="header">
+      {back ? (
+        <Pressable
+          onPress={() =>
+            router.canGoBack() ? router.back() : router.replace("/")
+          }
+          accessibilityRole="button"
+          accessibilityLabel="Back"
+          hitSlop={8}
+          style={styles.backButton}
+          testID="page-back"
+        >
+          <AntDesign name="left" size={16} color={colors.ink} />
+        </Pressable>
+      ) : null}
       <View style={{ flex: 1, minWidth: 0 }}>
         <Text style={styles.eyebrow} accessibilityLabel={eyebrow || "SETTLR"}>
           {eyebrow || "SETTLR"}
@@ -81,6 +129,29 @@ export function PageTitle({
       </View>
       {action ? <View style={styles.titleAction}>{action}</View> : null}
     </View>
+  );
+}
+
+/** Cancel on the left, the primary action on the right, with any error just above them. */
+export function FormActions({
+  error,
+  primary,
+  onCancel,
+}: {
+  error?: string;
+  primary: ReactNode;
+  onCancel: () => void;
+}) {
+  return (
+    <>
+      {error ? <ErrorNotice message={error} /> : null}
+      <View style={styles.footerRow}>
+        <View style={{ flex: 1 }}>
+          <Button label="Cancel" secondary onPress={onCancel} />
+        </View>
+        <View style={{ flex: 2 }}>{primary}</View>
+      </View>
+    </>
   );
 }
 
@@ -282,12 +353,16 @@ export function ConfirmAction({
         transparent
         visible={visible}
         animationType="fade"
-        onRequestClose={() => !busy && setVisible(false)}
+        onRequestClose={() => {
+          if (!busy) setVisible(false);
+        }}
         statusBarTranslucent
       >
         <Pressable
           style={styles.backdrop}
-          onPress={() => !busy && setVisible(false)}
+          onPress={() => {
+            if (!busy) setVisible(false);
+          }}
         >
           <Pressable style={[styles.dialogWrap]} onPress={() => {}}>
             <Card style={styles.dialog}>
@@ -320,6 +395,17 @@ export const styles = StyleSheet.create({
   keyboardSafe: { flex: 1 },
   scroll: { paddingBottom: 72 },
   page: { padding: space.md, gap: space.sm },
+  pageFill: { flex: 1 },
+  footerRow: { flexDirection: "row", alignItems: "center", gap: 10 },
+  footer: {
+    gap: 8,
+    paddingHorizontal: space.md,
+    paddingTop: 10,
+    paddingBottom: 6,
+    borderTopWidth: 1,
+    borderTopColor: colors.line,
+    backgroundColor: colors.cream,
+  },
   titleRow: {
     flexDirection: "row",
     alignItems: "flex-start",
@@ -327,6 +413,17 @@ export const styles = StyleSheet.create({
     marginBottom: 2,
   },
   titleAction: { marginLeft: space.sm, alignSelf: "flex-start", paddingTop: 2 },
+  backButton: {
+    width: 44,
+    height: 44,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: colors.line,
+    backgroundColor: colors.paper,
+    alignItems: "center",
+    justifyContent: "center",
+    marginRight: 2,
+  },
   eyebrow: {
     fontSize: 10,
     fontWeight: "800",
@@ -462,7 +559,7 @@ export const styles = StyleSheet.create({
     alignSelf: "flex-start",
     paddingVertical: 4,
     paddingHorizontal: 2,
-    minHeight: 28,
+    minHeight: 44,
     justifyContent: "center",
   },
   backdrop: {

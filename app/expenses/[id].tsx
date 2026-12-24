@@ -36,7 +36,7 @@ import type {
   Group,
   Member,
 } from "../../src/types";
-import { money } from "../../src/types";
+import { initials, labelize, money } from "../../src/types";
 
 export default function ExpenseDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -108,6 +108,7 @@ export default function ExpenseDetail() {
   return (
     <Screen>
       <PageTitle
+        back
         eyebrow={group.name}
         title={expense.description}
         description={`${new Date(
@@ -142,7 +143,9 @@ export default function ExpenseDetail() {
           Paid by {paidByName} {categoryName ? `· ${categoryName}` : ""}
         </Text>
         <Text style={s.summaryHelp}>
-          Split details explain each person’s share.
+          {expense.split_mode === "EQUAL" && expense.splits?.length
+            ? `Equal split · ${money(Math.round(expense.amount / expense.splits.length), expense.currency)} each`
+            : `${labelize(expense.split_mode)} split`}
         </Text>
       </Card>
 
@@ -162,13 +165,17 @@ export default function ExpenseDetail() {
                 ? `${split.percentage}%`
                 : expense.split_mode === "SHARES" && split.shares !== undefined
                   ? `${split.shares} share${split.shares === 1 ? "" : "s"}`
-                  : `${money(Math.round(expense.amount / Math.max(expense.splits?.length || 1, 1)), expense.currency)} each`;
+                  : money(
+                      Math.round(
+                        expense.amount /
+                          Math.max(expense.splits?.length || 1, 1),
+                      ),
+                      expense.currency,
+                    );
           return (
             <View key={split.user_id} style={s.row}>
               <View style={s.avatarTiny}>
-                <Text style={s.avatarTinyText}>
-                  {name.slice(0, 1).toUpperCase()}
-                </Text>
+                <Text style={s.avatarTinyText}>{initials(name)}</Text>
               </View>
               <Text style={[s.item, { flex: 1 }]} numberOfLines={1}>
                 {name}
@@ -419,34 +426,40 @@ function Editor({
               {categories.length ? (
                 <View style={{ gap: 8, marginTop: 8 }}>
                   <Text style={s.labelSmall}>Category</Text>
-                  {categories.map((item) => {
-                    const active = category === item.id;
-                    return (
-                      <Pressable
-                        key={item.id}
-                        style={[s.categoryRow, active && s.categoryRowActive]}
-                        onPress={() => setCategory(active ? "" : item.id)}
-                      >
-                        <View
-                          style={[
-                            s.categoryCheck,
-                            active && s.categoryCheckActive,
-                          ]}
+                  <ScrollView
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    contentContainerStyle={s.categoryRowList}
+                  >
+                    {categories.map((item) => {
+                      const active = category === item.id;
+                      return (
+                        <Pressable
+                          key={item.id}
+                          style={[s.categoryRow, active && s.categoryRowActive]}
+                          onPress={() => setCategory(active ? "" : item.id)}
                         >
-                          {active ? (
-                            <AntDesign
-                              name="check"
-                              size={10}
-                              color={colors.white}
-                            />
-                          ) : null}
-                        </View>
-                        <Text style={[s.item, active && s.itemActive]}>
-                          {item.name}
-                        </Text>
-                      </Pressable>
-                    );
-                  })}
+                          <View
+                            style={[
+                              s.categoryCheck,
+                              active && s.categoryCheckActive,
+                            ]}
+                          >
+                            {active ? (
+                              <AntDesign
+                                name="check"
+                                size={10}
+                                color={colors.white}
+                              />
+                            ) : null}
+                          </View>
+                          <Text style={[s.item, active && s.itemActive]}>
+                            {item.name}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </ScrollView>
                 </View>
               ) : null}
               {error ? <ErrorNotice message={error} /> : null}
@@ -802,6 +815,7 @@ const s = StyleSheet.create({
   chipActive: { backgroundColor: colors.teal, borderColor: colors.teal },
   chipText: { color: colors.ink, fontSize: 11, fontWeight: "700" },
   chipTextActive: { color: colors.white },
+  categoryRowList: { gap: 8, paddingVertical: 2, paddingRight: 12 },
   categoryRow: {
     flexDirection: "row",
     alignItems: "center",

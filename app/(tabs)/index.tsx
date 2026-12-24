@@ -26,7 +26,18 @@ type Activity = {
   type: string;
   created_at: string;
   group_id?: string;
+  payload?: { description?: string };
 };
+const readableType = (value: string) =>
+  value
+    .toLowerCase()
+    .replaceAll("_", " ")
+    .replace(/\b\w/g, (letter) => letter.toUpperCase());
+const shortDate = (value: string) =>
+  new Date(value).toLocaleDateString(undefined, {
+    month: "short",
+    day: "numeric",
+  });
 type Group = { id: string; name: string; currency: string; group_type: string };
 const fmt = (n: number, c = "NPR") => money(n, c);
 
@@ -40,6 +51,7 @@ export default function Home() {
   const { user } = useSession();
   const [balance, setBalance] = useState<Balance>();
   const [groups, setGroups] = useState<Group[]>([]);
+  const [groupCount, setGroupCount] = useState(0);
   const [activity, setActivity] = useState<Activity[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -57,6 +69,7 @@ export default function Home() {
         ),
       ]);
       setBalance(b);
+      setGroupCount(g.data.length);
       setGroups(g.data.slice(0, 4));
       setActivity(a.data);
     } catch (e) {
@@ -106,7 +119,7 @@ export default function Home() {
         <View style={s.header}>
           <View style={{ flex: 1, minWidth: 0 }}>
             <Text style={s.eyebrow}>SETTLR WORKSPACE</Text>
-            <Text style={s.title}>Overview</Text>
+            <Text style={s.title}>Home</Text>
             <Text style={s.subtle} numberOfLines={1}>
               Track who owes whom, clearly.
             </Text>
@@ -128,7 +141,7 @@ export default function Home() {
         ) : null}
         <View style={s.hero} accessible accessibilityRole="header">
           <View style={s.heroTop}>
-            <Text style={s.heroLabel}>NET BALANCE</Text>
+            <Text style={s.heroLabel}>NET POSITION</Text>
             <View style={[s.heroIcon, { backgroundColor: colors.teal }]}>
               <AntDesign name="wallet" size={18} color={colors.white} />
             </View>
@@ -146,9 +159,7 @@ export default function Home() {
           </Text>
           <Text style={s.heroSentence}>{netSentence(net, c)}</Text>
           <Text style={s.heroMeta}>
-            Across {balance?.data.length || 0} active group
-            {(balance?.data.length || 0) === 1 ? "" : "s"} · {fmt(owed, c)} owed
-            to you · {fmt(owe, c)} you owe
+            Across {groupCount} active group{groupCount === 1 ? "" : "s"}
           </Text>
           <View style={s.split}>
             <View style={s.splitItem}>
@@ -182,22 +193,10 @@ export default function Home() {
             primary
           />
           <Quick
-            href="/(tabs)/groups"
-            icon="team"
-            label="View groups"
-            hint={`${balance?.data.length || 0} ledgers`}
-          />
-          <Quick
-            href="/(tabs)/groups?new=1"
-            icon="plus-circle"
-            label="New group"
-            hint="Home · Trip"
-          />
-          <Quick
-            href="/(tabs)/groups"
-            icon="swap"
-            label="Settle up"
-            hint="Pay back"
+            href="/(tabs)/wallet"
+            icon="wallet"
+            label="Wallet"
+            hint="Accounts · budgets"
           />
         </View>
 
@@ -210,7 +209,7 @@ export default function Home() {
           </Link>
         </View>
         {activity.length ? (
-          activity.slice(0, 5).map((ev) => (
+          activity.slice(0, 3).map((ev) => (
             <View key={ev.id} style={s.activityRow} accessible>
               <View style={s.activityIcon}>
                 <AntDesign
@@ -227,11 +226,11 @@ export default function Home() {
               </View>
               <View style={{ flex: 1, minWidth: 0 }}>
                 <Text style={s.cardTitle} numberOfLines={1}>
-                  {ev.type.replaceAll("_", " ").toLowerCase()}
+                  {ev.payload?.description || readableType(ev.type)}
                 </Text>
                 <Text style={s.cardSubtitle} numberOfLines={1}>
-                  {new Date(ev.created_at).toLocaleDateString()} ·{" "}
-                  {ev.group_id ? "Group" : "System"}
+                  {ev.payload?.description ? `${readableType(ev.type)} · ` : ""}
+                  {shortDate(ev.created_at)}
                 </Text>
               </View>
             </View>
@@ -293,7 +292,7 @@ function Quick({
   hint,
   primary,
 }: {
-  href: "/add" | "/(tabs)/groups" | "/(tabs)/groups?new=1" | "/(tabs)/groups";
+  href: "/add" | "/(tabs)/groups" | "/(tabs)/groups?new=1" | "/(tabs)/wallet";
   icon: string;
   label: string;
   hint?: string;
@@ -555,7 +554,6 @@ const s = StyleSheet.create({
     fontSize: 12,
     fontWeight: "800",
     color: colors.ink,
-    textTransform: "capitalize",
   },
   cardSubtitle: { fontSize: 11, color: colors.muted, marginTop: 2 },
   friend: {

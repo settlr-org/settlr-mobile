@@ -5,12 +5,12 @@ import {
   ActivityIndicator,
   Pressable,
   RefreshControl,
-  SafeAreaView,
   ScrollView,
   StyleSheet,
   Text,
   View,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { apiFetch } from "../src/api";
 import { colors, shadow, type } from "../src/theme";
 import { Button, Card, Empty, ErrorNotice, PageTitle } from "../src/ui";
@@ -103,6 +103,7 @@ export default function Invites() {
         contentContainerStyle={s.page}
       >
         <PageTitle
+          back
           eyebrow="BRING PEOPLE IN"
           title="Invitations"
           description="Invite accepted friends and keep pending group invitations together."
