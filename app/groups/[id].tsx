@@ -12,6 +12,7 @@ import {
   Text,
   View,
 } from "react-native";
+import { buildSplits, type SplitMode } from "../../src/splits";
 import { apiFetch } from "../../src/api";
 import { useSession } from "../../src/session";
 import { colors, shadow } from "../../src/theme";
@@ -579,9 +580,7 @@ function ExpenseComposer({
   const [payer, setPayer] = useState(userId || members[0]?.id || "");
   const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
   const [notes, setNotes] = useState("");
-  const [mode, setMode] = useState<"EQUAL" | "EXACT" | "PERCENTAGE" | "SHARES">(
-    "EQUAL",
-  );
+  const [mode, setMode] = useState<SplitMode>("EQUAL");
   const [selected, setSelected] = useState(members.map((m) => m.id));
   const [values, setValues] = useState<Record<string, string>>({});
   const [error, setError] = useState("");
@@ -606,45 +605,13 @@ function ExpenseComposer({
       setError("Enter an amount greater than 0.");
       return;
     }
-    if (!selected.length) {
-      setError("Select at least one participant.");
-      return;
-    }
-    if (selected.length && !payer) {
+    if (!payer) {
       setError("Choose who paid.");
       return;
     }
-    const splits: Split[] = selected.map((id) => {
-      const raw = values[id] || "0";
-      const v = Number(raw);
-      return mode === "EXACT"
-        ? { user_id: id, amount: Math.round(v * 100) }
-        : mode === "PERCENTAGE"
-          ? { user_id: id, percentage: v }
-          : mode === "SHARES"
-            ? { user_id: id, shares: v }
-            : { user_id: id };
-    });
-    if (
-      mode === "EXACT" &&
-      splits.reduce((sum, s) => sum + (s.amount || 0), 0) !== cents
-    ) {
-      setError("Exact amounts must add up to the expense total.");
-      return;
-    }
-    if (
-      mode === "PERCENTAGE" &&
-      Math.round(
-        splits.reduce((sum, s) => sum + (s.percentage || 0), 0) * 100,
-      ) /
-        100 !==
-        100
-    ) {
-      setError("Percentages must add up to 100%.");
-      return;
-    }
-    if (mode === "SHARES" && splits.some((s) => (s.shares || 0) <= 0)) {
-      setError("Give every selected person at least one share.");
+    const built = buildSplits(mode, selected, values, cents);
+    if (!built.ok) {
+      setError(built.error);
       return;
     }
     setBusy(true);
@@ -662,7 +629,7 @@ function ExpenseComposer({
           expense_date: date,
           notes,
           split_mode: mode,
-          splits,
+          splits: built.splits,
         }),
       });
       await onSaved();

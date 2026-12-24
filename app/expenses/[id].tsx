@@ -12,6 +12,7 @@ import {
   Text,
   View,
 } from "react-native";
+import { asSplitMode, buildSplits } from "../../src/splits";
 import { apiFetch, apiUpload } from "../../src/api";
 import { pickAttachment, shareApiFile } from "../../src/files";
 import { useSession } from "../../src/session";
@@ -284,19 +285,16 @@ function Editor({
       setError("Enter an amount greater than 0.");
       return;
     }
+    const ids = (expense.splits || []).map((split) => split.user_id);
+    const built = ids.length
+      ? buildSplits(asSplitMode(expense.split_mode), ids, splitValues, cents)
+      : { ok: true as const, splits: [] };
+    if (!built.ok) {
+      setError(built.error);
+      return;
+    }
     setBusy(true);
     try {
-      const splits = (expense.splits || []).map((split) => {
-        const base = { user_id: split.user_id };
-        const v = Number((splitValues[split.user_id] || "").replace(/,/g, ""));
-        if (expense.split_mode === "EXACT" && Number.isFinite(v))
-          return { ...base, amount: Math.round(v * 100) };
-        if (expense.split_mode === "PERCENTAGE" && Number.isFinite(v))
-          return { ...base, percentage: v };
-        if (expense.split_mode === "SHARES" && Number.isFinite(v))
-          return { ...base, shares: v };
-        return base;
-      });
       await apiFetch(`/api/v1/expenses/${expense.id}`, {
         method: "PATCH",
         body: JSON.stringify({
@@ -308,7 +306,7 @@ function Editor({
           notes,
           category_id: category || null,
           split_mode: expense.split_mode,
-          splits,
+          splits: built.splits,
         }),
       });
       await onSaved();

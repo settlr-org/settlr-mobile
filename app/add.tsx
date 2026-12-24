@@ -14,46 +14,18 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import {
+  buildSplits,
+  type SplitMode,
+  splitDefaults,
+  toMinor,
+} from "../src/splits";
 import { apiFetch } from "../src/api";
 import { useSession } from "../src/session";
 import { colors, type } from "../src/theme";
 
 type Group = { id: string; name: string; currency: string };
 type Member = { id: string; name: string };
-type SplitMode = "EQUAL" | "EXACT" | "PERCENTAGE" | "SHARES";
-
-function parseCents(str: string): number {
-  const cleaned = str.replace(/,/g, "").trim();
-  if (!cleaned) return 0;
-  const n = Number(cleaned);
-  if (!Number.isFinite(n)) return NaN;
-  return Math.round(n * 100);
-}
-
-function splitDefaults(mode: SplitMode, ids: string[], cents: number) {
-  if (mode === "EQUAL") return {};
-  if (mode === "SHARES") return Object.fromEntries(ids.map((id) => [id, "1"]));
-  if (!ids.length || !Number.isFinite(cents) || cents <= 0)
-    return Object.fromEntries(ids.map((id) => [id, ""]));
-  if (mode === "EXACT") {
-    const base = Math.floor(cents / ids.length);
-    const remainder = cents - base * ids.length;
-    return Object.fromEntries(
-      ids.map((id, index) => [
-        id,
-        ((base + (index < remainder ? 1 : 0)) / 100).toFixed(2),
-      ]),
-    );
-  }
-  const base = Math.floor(10000 / ids.length) / 100;
-  const remainder = 100 - base * ids.length;
-  return Object.fromEntries(
-    ids.map((id, index) => [
-      id,
-      (index === ids.length - 1 ? base + remainder : base).toFixed(2),
-    ]),
-  );
-}
 
 export default function Add() {
   const { user } = useSession();
@@ -109,7 +81,7 @@ export default function Add() {
   }, [groupId, user?.id]);
 
   const currency = groups.find((g) => g.id === groupId)?.currency || "NPR";
-  const cents = parseCents(amount);
+  const cents = toMinor(amount);
   const perPerson =
     participants.length && Number.isFinite(cents) && cents > 0
       ? (cents / participants.length / 100).toFixed(2)
@@ -169,45 +141,9 @@ export default function Add() {
       setError("Choose who paid.");
       return;
     }
-    if (!participants.length) {
-      setError("Select at least one participant.");
-      return;
-    }
-    const splits = participants.map((user_id) => {
-      const raw = splitValues[user_id]?.replace(/,/g, "").trim() || "";
-      if (splitMode === "EXACT") return { user_id, amount: parseCents(raw) };
-      if (splitMode === "PERCENTAGE")
-        return { user_id, percentage: Number(raw) };
-      if (splitMode === "SHARES") return { user_id, shares: Number(raw) };
-      return { user_id };
-    });
-    if (
-      splitMode === "EXACT" &&
-      (splits.some((split) => !Number.isFinite(split.amount)) ||
-        splits.reduce((sum, split) => sum + (split.amount || 0), 0) !== cents)
-    ) {
-      setError("Exact amounts must add up to the expense total.");
-      return;
-    }
-    if (
-      splitMode === "PERCENTAGE" &&
-      (splits.some((split) => !Number.isFinite(split.percentage)) ||
-        Math.round(
-          splits.reduce((sum, split) => sum + (split.percentage || 0), 0) * 100,
-        ) /
-          100 !==
-          100)
-    ) {
-      setError("Percentages must add up to 100%.");
-      return;
-    }
-    if (
-      splitMode === "SHARES" &&
-      splits.some(
-        (split) => !Number.isFinite(split.shares) || (split.shares || 0) <= 0,
-      )
-    ) {
-      setError("Give every selected person at least one share.");
+    const built = buildSplits(splitMode, participants, splitValues, cents);
+    if (!built.ok) {
+      setError(built.error);
       return;
     }
     setBusy(true);
@@ -226,7 +162,7 @@ export default function Add() {
           category_id: categoryId || undefined,
           notes: notes.trim() || undefined,
           split_mode: splitMode,
-          splits,
+          splits: built.splits,
         }),
       });
       router.replace(`/groups/${groupId}`);
