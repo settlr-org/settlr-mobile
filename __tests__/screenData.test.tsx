@@ -3,12 +3,26 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { StrictMode, useEffect } from "react";
 import { describe, expect, it, vi } from "vitest";
 
-// A focused screen: the focus effect runs like a plain effect.
+// A focused screen: the focus effect runs like a plain effect. The test
+// can blur and refocus it by hand through `screen`.
+type FocusEffect = () => void | (() => void);
+const screen: { effect: FocusEffect | null; cleanup: (() => void) | void } = {
+  effect: null,
+  cleanup: undefined,
+};
 vi.mock("expo-router", () => ({
-  useFocusEffect: (effect: () => void | (() => void)) => {
-    useEffect(effect, [effect]);
+  useFocusEffect: (effect: FocusEffect) => {
+    useEffect(() => {
+      screen.effect = effect;
+      screen.cleanup = effect();
+      return () => {
+        screen.cleanup?.();
+      };
+    }, [effect]);
   },
 }));
+const blur = () => act(() => void screen.cleanup?.());
+const focus = () => act(() => void (screen.cleanup = screen.effect?.()));
 
 import { useScreenData } from "../src/screenData";
 
@@ -29,6 +43,38 @@ describe("useScreenData", () => {
     await waitFor(() => expect(result.current.loading).toBe(false));
     expect(result.current.data).toEqual({ n: 1 });
     expect(result.current.error).toBe("");
+  });
+
+  it("loads again when the screen regains focus, and drops an answer that lands while blurred", async () => {
+    const answers = [
+      deferred<number>(),
+      deferred<number>(),
+      deferred<number>(),
+    ];
+    let n = 0;
+    const { result } = renderHook(() =>
+      useScreenData(() => answers[n++].promise, [], "x"),
+    );
+    await act(async () => {
+      answers[0].resolve(1);
+      await answers[0].promise;
+    });
+    expect(result.current.data).toBe(1);
+    await blur();
+    await focus();
+    expect(n).toBe(2);
+    await blur();
+    await act(async () => {
+      answers[1].resolve(2);
+      await answers[1].promise;
+    });
+    expect(result.current.data).toBe(1);
+    await focus();
+    await act(async () => {
+      answers[2].resolve(3);
+      await answers[2].promise;
+    });
+    expect(result.current.data).toBe(3);
   });
 
   it("shows the error's message, or the fallback when there is none", async () => {
@@ -54,6 +100,17 @@ describe("useScreenData", () => {
     );
     await waitFor(() => expect(b.current.loading).toBe(false));
     expect(b.current.error).toBe("Could not load.");
+    const { result: c } = renderHook(() =>
+      useScreenData(
+        async () => {
+          throw new Error("");
+        },
+        [],
+        "Could not load.",
+      ),
+    );
+    await waitFor(() => expect(c.current.loading).toBe(false));
+    expect(c.current.error).toBe("Could not load.");
   });
 
   it("refetches when an input changes and drops the stale answer", async () => {
@@ -103,7 +160,7 @@ describe("useScreenData", () => {
     expect(result.current.data).toBe(3);
   });
 
-  it("settles once under StrictMode's double mount", async () => {
+  it("shows the last attempt under StrictMode's double mount", async () => {
     let calls = 0;
     const { result } = renderHook(
       () =>
@@ -118,7 +175,9 @@ describe("useScreenData", () => {
       { wrapper: StrictMode },
     );
     await waitFor(() => expect(result.current.loading).toBe(false));
-    expect(result.current.data).toBe(calls);
+    // Mount, unmount, mount: the first answer is dropped, the second shown.
+    expect(calls).toBe(2);
+    expect(result.current.data).toBe(2);
     expect(result.current.error).toBe("");
   });
 });

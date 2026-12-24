@@ -61,6 +61,11 @@ export default function Friends() {
   );
   const friends = data?.friends ?? [];
   const requests = data?.requests ?? [];
+  // Pull-to-refresh starts clean: an action's error goes too.
+  const refresh = () => {
+    setError("");
+    return load();
+  };
 
   const search = async () => {
     if (query.trim().length < 2) return;
@@ -121,7 +126,7 @@ export default function Friends() {
           refreshControl={
             <RefreshControl
               refreshing={false}
-              onRefresh={load}
+              onRefresh={refresh}
               tintColor={colors.teal}
             />
           }

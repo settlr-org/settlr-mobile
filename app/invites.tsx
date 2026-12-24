@@ -26,8 +26,8 @@ type Invite = {
 };
 
 export default function Invites() {
-  const [chosenGroup, setGroupId] = useState("");
-  const [chosenFriend, setFriendId] = useState("");
+  const [chosenGroup, chooseGroup] = useState("");
+  const [chosenFriend, chooseFriend] = useState("");
   const [sent, setSent] = useState("");
   const [error, setError] = useState("");
   const {
@@ -50,9 +50,21 @@ export default function Invites() {
   const groups = data?.groups ?? [];
   const friends = data?.friends ?? [];
   const received = data?.invites ?? [];
-  // The first group and friend are picked until the user chooses.
-  const groupId = chosenGroup || groups[0]?.id || "";
-  const friendId = chosenFriend || friends[0]?.user_id || "";
+  // The first group and friend stand in until the user chooses one that exists.
+  const groupId =
+    (groups.some((group) => group.id === chosenGroup) && chosenGroup) ||
+    groups[0]?.id ||
+    "";
+  const friendId =
+    (friends.some((friend) => friend.user_id === chosenFriend) &&
+      chosenFriend) ||
+    friends[0]?.user_id ||
+    "";
+  // Retry and pull-to-refresh start clean: an action's error goes too.
+  const refresh = () => {
+    setError("");
+    return load();
+  };
 
   const invite = async () => {
     if (!groupId || !friendId) {
@@ -88,7 +100,7 @@ export default function Invites() {
         refreshControl={
           <RefreshControl
             refreshing={false}
-            onRefresh={load}
+            onRefresh={refresh}
             tintColor={colors.teal}
           />
         }
@@ -101,7 +113,10 @@ export default function Invites() {
           description="Invite accepted friends and keep pending group invitations together."
         />
         {error || loadError ? (
-          <ErrorNotice message={error || loadError} retry={() => void load()} />
+          <ErrorNotice
+            message={error || loadError}
+            retry={() => void refresh()}
+          />
         ) : null}
         {sent ? (
           <View style={s.success}>
@@ -124,7 +139,7 @@ export default function Invites() {
                 {groups.map((group) => (
                   <Pressable
                     key={group.id}
-                    onPress={() => setGroupId(group.id)}
+                    onPress={() => chooseGroup(group.id)}
                     style={[s.chip, groupId === group.id && s.chipActive]}
                   >
                     <Text
@@ -149,7 +164,7 @@ export default function Invites() {
                     {friends.map((friend) => (
                       <Pressable
                         key={friend.user_id}
-                        onPress={() => setFriendId(friend.user_id)}
+                        onPress={() => chooseFriend(friend.user_id)}
                         style={[
                           s.chip,
                           friendId === friend.user_id && s.chipActive,

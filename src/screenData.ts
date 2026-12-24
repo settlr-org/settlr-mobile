@@ -57,7 +57,6 @@ export function useScreenData<T>(
         // Whatever is in flight answers to nobody.
         attempt.current += 1;
       };
-      // eslint-disable-next-line react-hooks/exhaustive-deps -- deps are the caller's query inputs
     }, [reload, ...deps]),
   );
 
