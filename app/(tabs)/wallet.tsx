@@ -1,20 +1,34 @@
 import AntDesign from "@expo/vector-icons/AntDesign";
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useMemo, useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { ScrollView } from "react-native";
 import { apiFetch } from "../../src/api";
-import { colors } from "../../src/theme";
+import { useScreenData } from "../../src/screenData";
 import {
+  Amount,
   Button,
   Card,
-  Empty,
+  EmptyState,
   ErrorNotice,
-  Loading,
-  PageTitle,
+  ErrorState,
+  Header,
+  IconButton,
+  LinkText,
+  ListRow,
   Screen,
-} from "../../src/ui-legacy";
+  Section,
+  Skeleton,
+  SkeletonRows,
+  Stack,
+  Stat,
+  space,
+  useTheme,
+  useToast,
+} from "../../src/ui";
 import {
+  LedgerEntry,
   Overview,
+  Page,
   PayResult,
   buildLedgerQuery,
   errorText,
@@ -22,71 +36,123 @@ import {
   missingRatesText,
   walletWrite,
 } from "../../src/wallet";
+import { byId, usePeriod, useWalletRefs } from "../../src/wallet/data";
 import {
   AccountTile,
-  LinkText,
-  NavRow,
+  EntryRow,
   PeriodBar,
   PlannedRow,
-  Section,
-  Stat,
-  byId,
-  usePeriod,
-  useWalletRefs,
-} from "../../src/wallet-ui-legacy";
+  Subhead,
+  WarningNotice,
+} from "../../src/wallet/ui";
+
+const NAV = [
+  {
+    icon: "profile",
+    label: "Ledger",
+    hint: "Every transaction, share and settlement",
+    href: "/wallet/ledger",
+    testID: "wallet-nav-ledger",
+  },
+  {
+    icon: "pie-chart",
+    label: "Budgets",
+    hint: "Spending limits per category",
+    href: "/wallet/budgets",
+    testID: "wallet-nav-budgets",
+  },
+  {
+    icon: "calendar",
+    label: "Planned payments",
+    hint: "Bills, salary and subscriptions",
+    href: "/wallet/planned",
+    testID: "wallet-nav-planned",
+  },
+  {
+    icon: "swap",
+    label: "Loans",
+    hint: "Money lent and borrowed",
+    href: "/wallet/loans",
+    testID: "wallet-nav-loans",
+  },
+  {
+    icon: "bar-chart",
+    label: "Reports",
+    hint: "Where the money went",
+    href: "/wallet/reports",
+    testID: "wallet-nav-reports",
+  },
+  {
+    icon: "tags",
+    label: "Tags",
+    hint: "Label transactions across categories",
+    href: "/wallet/tags",
+    testID: "wallet-nav-tags",
+  },
+] as const;
 
 export default function Wallet() {
+  const { colors } = useTheme();
+  const toast = useToast();
   const { refs, error: refsError, reload } = useWalletRefs();
   const startDay = refs?.settings.month_start_day ?? 1;
   const { period, previous, next } = usePeriod(startDay);
-  const [overview, setOverview] = useState<Overview>();
-  const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
-  const [busyId, setBusyId] = useState("");
-
-  const loadOverview = useCallback(async () => {
-    setError("");
-    try {
-      setOverview(
-        await apiFetch<Overview>(
-          `/api/v1/overview${buildLedgerQuery({ period })}`,
+  const {
+    data,
+    loading,
+    error,
+    reload: reloadOverview,
+  } = useScreenData(
+    async () => {
+      const query = buildLedgerQuery({ period });
+      const [overview, recent] = await Promise.all([
+        apiFetch<Overview>(`/api/v1/overview${query}`),
+        apiFetch<Page<LedgerEntry>>(
+          `/api/v1/ledger${buildLedgerQuery({ period, limit: 5 })}`,
         ),
-      );
-    } catch (cause) {
-      setError(errorText(cause, "Could not load the overview."));
-    }
-  }, [period]);
+      ]);
+      return { overview, recent: recent.data };
+    },
+    [period],
+    "Could not load the overview.",
+  );
+  const [actionError, setActionError] = useState("");
+  const [busyId, setBusyId] = useState("");
 
   useFocusEffect(
     useCallback(() => {
       void reload();
-      void loadOverview();
-    }, [reload, loadOverview]),
+    }, [reload]),
   );
 
   const refresh = async () => {
-    await Promise.all([reload(), loadOverview()]);
+    await Promise.all([reload(), reloadOverview()]);
   };
 
   const act = async (id: string, action: "pay" | "skip", title: string) => {
     setBusyId(id);
-    setError("");
+    setActionError("");
     try {
       await walletWrite<PayResult>(
         `/api/v1/transactions/${id}/${action}`,
         "POST",
         action === "pay" ? {} : undefined,
       );
-      setNotice(action === "pay" ? `Paid “${title}”.` : `Skipped “${title}”.`);
+      toast({
+        message: action === "pay" ? `Paid “${title}”.` : `Skipped “${title}”.`,
+      });
       await refresh();
     } catch (cause) {
-      setError(errorText(cause, `Could not ${action} “${title}”.`));
+      setActionError(errorText(cause, `Could not ${action} “${title}”.`));
     } finally {
       setBusyId("");
     }
   };
 
+  const overview = data?.overview;
+  const recent = data?.recent ?? [];
   const accounts = useMemo(() => byId(refs?.accounts ?? []), [refs]);
+  const categories = useMemo(() => byId(refs?.categories ?? []), [refs]);
   const active = (refs?.accounts ?? []).filter((a) => !a.archived);
   const hidden = refs?.settings.hide_balance;
   const hideIncome = refs?.settings.hide_income;
@@ -95,265 +161,303 @@ export default function Wallet() {
   const overdue = overview?.overdue ?? [];
   const upcoming = overview?.upcoming ?? [];
 
+  const openEntry = (entry: LedgerEntry) => {
+    if (entry.kind === "TRANSACTION" && !entry.read_only)
+      router.push(`/wallet/transaction?id=${entry.id}`);
+    else if (entry.kind === "GROUP_EXPENSE" && entry.expense_id)
+      router.push(`/expenses/${entry.expense_id}`);
+    else if (entry.group_id) router.push(`/groups/${entry.group_id}`);
+  };
+
   return (
     <Screen onRefresh={refresh}>
-      <PageTitle
+      <Header
         eyebrow="WALLET"
         title="Wallet"
         description="Accounts, spending and plans in one place."
         action={
-          <Pressable
+          <IconButton
+            label="Wallet settings"
+            icon="setting"
             onPress={() => router.push("/wallet/settings")}
-            accessibilityRole="button"
-            accessibilityLabel="Wallet settings"
-            style={s.iconButton}
             testID="wallet-settings"
-          >
-            <AntDesign name="setting" size={18} color={colors.ink} />
-          </Pressable>
+          />
         }
       />
       {refsError ? (
         <ErrorNotice message={refsError} retry={() => void refresh()} />
       ) : null}
-      {error ? (
-        <ErrorNotice message={error} retry={() => void refresh()} />
-      ) : null}
-      {notice ? (
-        <Text style={s.notice} accessibilityRole="alert">
-          {notice}
-        </Text>
+      {actionError ? (
+        <ErrorNotice message={actionError} retry={() => void refresh()} />
       ) : null}
       <PeriodBar period={period} onPrevious={previous} onNext={next} />
-      {!refs && !refsError ? <Loading /> : null}
+
       {overview ? (
-        <>
-          <View style={s.stats}>
+        <Card tone="band" hero>
+          <Stack gap={4}>
             <Stat
               label="Balance"
-              value={formatMoney(overview.balance, currency, { hidden })}
-              tone={overview.balance < 0 ? "coral" : "teal"}
+              onBand
+              value={
+                <Amount
+                  minor={overview.balance}
+                  currency={currency}
+                  sign="auto"
+                  size="display"
+                  onBand
+                  hidden={hidden}
+                  testID="wallet-balance"
+                />
+              }
               hint={
                 overview.projected_balance != null &&
                 overview.projected_balance !== overview.balance
                   ? `Projected ${formatMoney(overview.projected_balance, currency, { hidden })}`
                   : "Across accounts in total"
               }
-              testID="wallet-balance"
             />
-          </View>
-          <View style={s.stats}>
-            <Stat
-              label="Income"
-              value={formatMoney(overview.income, currency, {
-                sign: "+",
-                hidden: hideIncome,
-              })}
-              tone="teal"
-              testID="wallet-income"
-            />
-            <Stat
-              label="Spent"
-              value={formatMoney(overview.expense, currency, { sign: "-" })}
-              tone={overview.expense > overview.income ? "coral" : "ink"}
-              testID="wallet-expense"
-            />
-          </View>
-          {overview.missing_rates?.length ? (
-            <Text style={s.warning}>
-              No exchange rate for {missingRatesText(overview.missing_rates)};
-              those amounts are left out of the totals.
-            </Text>
-          ) : null}
-        </>
-      ) : null}
-
-      <View style={s.actions}>
-        <View style={{ flex: 1 }}>
-          <Button
-            label="Add transaction"
-            icon="plus"
-            onPress={() => router.push("/wallet/transaction")}
-            testID="wallet-add-transaction"
-          />
-        </View>
-        <View style={{ flex: 1 }}>
-          <Button
-            label="Transfer"
-            icon="swap"
-            secondary
-            onPress={() => router.push("/wallet/transaction?type=TRANSFER")}
-            testID="wallet-transfer"
-          />
-        </View>
-      </View>
-
-      {refs ? (
-        <Card>
-          <Section
-            title="Accounts"
-            action={
-              <LinkText
-                label="New account"
-                onPress={() => router.push("/wallet/account-edit")}
-                testID="wallet-new-account"
+            <Stack row gap={4}>
+              <Stat
+                label="Income"
+                onBand
+                style={{ flex: 1 }}
+                value={
+                  <Amount
+                    minor={overview.income}
+                    currency={currency}
+                    sign="always"
+                    size="title"
+                    onBand
+                    hidden={hideIncome}
+                    testID="wallet-income"
+                  />
+                }
               />
-            }
-          >
-            {active.length ? (
-              active.map((account) => (
-                <AccountTile
-                  key={account.id}
-                  account={account}
-                  hidden={hidden}
-                  onPress={() => router.push(`/wallet/account/${account.id}`)}
-                />
-              ))
-            ) : (
-              <Empty
-                icon="wallet"
-                title="No accounts yet"
-                text="Add your bank, cash or card to start tracking balances."
+              <Stat
+                label="Spent"
+                onBand
+                style={{ flex: 1 }}
+                value={
+                  <Amount
+                    minor={-Math.abs(overview.expense)}
+                    currency={currency}
+                    sign="auto"
+                    size="title"
+                    onBand
+                    testID="wallet-expense"
+                  />
+                }
               />
-            )}
-            {refs.accounts.some((a) => a.archived) ? (
-              <LinkText
-                label="Show archived accounts"
-                onPress={() => router.push("/wallet/accounts-archived")}
-              />
-            ) : null}
-          </Section>
+            </Stack>
+          </Stack>
         </Card>
+      ) : loading ? (
+        <Card tone="band" hero>
+          <Stack gap={4}>
+            <Skeleton width="40%" height={14} />
+            <Skeleton width="70%" height={32} />
+            <Stack row gap={4}>
+              <Skeleton width="40%" height={24} />
+              <Skeleton width="40%" height={24} />
+            </Stack>
+          </Stack>
+        </Card>
+      ) : error ? (
+        <ErrorState message={error} retry={() => void reloadOverview()} />
       ) : null}
+      {overview && error ? (
+        <ErrorNotice message={error} retry={() => void reloadOverview()} />
+      ) : null}
+      {overview?.missing_rates?.length ? (
+        <WarningNotice>
+          {`No exchange rate for ${missingRatesText(overview.missing_rates)}; those amounts are left out of the totals.`}
+        </WarningNotice>
+      ) : null}
+
+      <Stack row gap={2}>
+        <Button
+          label="Add transaction"
+          icon="plus"
+          variant="primary"
+          onPress={() => router.push("/wallet/transaction")}
+          testID="wallet-add-transaction"
+          style={{ flex: 1 }}
+        />
+        <Button
+          label="Transfer"
+          icon="swap"
+          onPress={() => router.push("/wallet/transaction?type=TRANSFER")}
+          testID="wallet-transfer"
+          style={{ flex: 1 }}
+        />
+      </Stack>
+
+      <Section
+        title="Accounts"
+        action={
+          active.length ? (
+            <LinkText
+              label="New account"
+              onPress={() => router.push("/wallet/account-edit")}
+              testID="wallet-new-account"
+            />
+          ) : undefined
+        }
+      >
+        {!refs && !refsError ? (
+          <Card flush>
+            <SkeletonRows count={2} />
+          </Card>
+        ) : null}
+        {refs && !active.length ? (
+          <Card>
+            <EmptyState
+              icon="wallet"
+              title="No accounts yet"
+              text="Add your bank, cash or card to start tracking balances."
+              action={
+                <Button
+                  label="New account"
+                  variant="primary"
+                  onPress={() => router.push("/wallet/account-edit")}
+                  testID="wallet-new-account"
+                />
+              }
+            />
+          </Card>
+        ) : null}
+        {active.length ? (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={{ gap: space[3], paddingRight: space[4] }}
+          >
+            {active.map((account) => (
+              <AccountTile
+                key={account.id}
+                account={account}
+                hidden={hidden}
+                onPress={() => router.push(`/wallet/account/${account.id}`)}
+              />
+            ))}
+          </ScrollView>
+        ) : null}
+        {refs?.accounts.some((a) => a.archived) ? (
+          <LinkText
+            label="Show archived accounts"
+            onPress={() => router.push("/wallet/accounts-archived")}
+          />
+        ) : null}
+      </Section>
 
       {overdue.length || upcoming.length ? (
-        <Card>
-          <Section
-            title="Planned"
-            action={
-              <LinkText
-                label="All plans"
-                onPress={() => router.push("/wallet/planned")}
-              />
-            }
-          >
-            {overdue.length ? (
-              <Text style={s.subhead}>Overdue · {overdue.length}</Text>
-            ) : null}
-            {overdue.map((item) => (
-              <PlannedRow
-                key={item.id}
-                item={item}
-                accounts={accounts}
-                busy={busyId === item.id}
-                hidden={hidden}
-                onPay={() => void act(item.id, "pay", item.title)}
-                onSkip={() => void act(item.id, "skip", item.title)}
-              />
-            ))}
-            {upcoming.length ? (
-              <Text style={s.subhead}>Upcoming · {upcoming.length}</Text>
-            ) : null}
-            {upcoming.map((item) => (
-              <PlannedRow
-                key={item.id}
-                item={item}
-                accounts={accounts}
-                busy={busyId === item.id}
-                hidden={hidden}
-                onPay={() => void act(item.id, "pay", item.title)}
-                onSkip={() => void act(item.id, "skip", item.title)}
-              />
-            ))}
-          </Section>
-        </Card>
+        <Section
+          title="Planned"
+          action={
+            <LinkText
+              label="All plans"
+              onPress={() => router.push("/wallet/planned")}
+            />
+          }
+        >
+          {overdue.length ? (
+            <Stack gap={2}>
+              <Subhead>{`Overdue · ${overdue.length}`}</Subhead>
+              <Card flush>
+                {overdue.map((item, i) => (
+                  <PlannedRow
+                    key={item.id}
+                    item={item}
+                    accounts={accounts}
+                    busy={busyId === item.id}
+                    hidden={hidden}
+                    onPay={() => void act(item.id, "pay", item.title)}
+                    onSkip={() => void act(item.id, "skip", item.title)}
+                    last={i === overdue.length - 1}
+                  />
+                ))}
+              </Card>
+            </Stack>
+          ) : null}
+          {upcoming.length ? (
+            <Stack gap={2}>
+              <Subhead>{`Upcoming · ${upcoming.length}`}</Subhead>
+              <Card flush>
+                {upcoming.map((item, i) => (
+                  <PlannedRow
+                    key={item.id}
+                    item={item}
+                    accounts={accounts}
+                    busy={busyId === item.id}
+                    hidden={hidden}
+                    onPay={() => void act(item.id, "pay", item.title)}
+                    onSkip={() => void act(item.id, "skip", item.title)}
+                    last={i === upcoming.length - 1}
+                  />
+                ))}
+              </Card>
+            </Stack>
+          ) : null}
+        </Section>
       ) : null}
 
-      <Card>
-        <Section title="Plan & organise">
-          <NavRow
-            icon="profile"
-            label="Ledger"
-            hint="Every transaction, share and settlement"
-            href="/wallet/ledger"
-            testID="wallet-nav-ledger"
+      <Section
+        title="Recent"
+        action={
+          <LinkText
+            label="Full ledger"
+            onPress={() => router.push("/wallet/ledger")}
           />
-          <NavRow
-            icon="pie-chart"
-            label="Budgets"
-            hint="Spending limits per category"
-            href="/wallet/budgets"
-            testID="wallet-nav-budgets"
-          />
-          <NavRow
-            icon="calendar"
-            label="Planned payments"
-            hint="Bills, salary and subscriptions"
-            href="/wallet/planned"
-            testID="wallet-nav-planned"
-          />
-          <NavRow
-            icon="swap"
-            label="Loans"
-            hint="Money lent and borrowed"
-            href="/wallet/loans"
-            testID="wallet-nav-loans"
-          />
-          <NavRow
-            icon="bar-chart"
-            label="Reports"
-            hint="Where the money went"
-            href="/wallet/reports"
-            testID="wallet-nav-reports"
-          />
-          <NavRow
-            icon="tags"
-            label="Tags"
-            hint="Label transactions across categories"
-            href="/wallet/tags"
-            testID="wallet-nav-tags"
-          />
-        </Section>
-      </Card>
+        }
+      >
+        <Card flush>
+          {loading ? <SkeletonRows count={3} /> : null}
+          {data && !recent.length ? (
+            <EmptyState
+              icon="profile"
+              title="Nothing this month"
+              text="Transactions, shares and settlements show up here."
+            />
+          ) : null}
+          {recent.map((entry, i) => (
+            <EntryRow
+              key={entry.id}
+              entry={entry}
+              accounts={accounts}
+              categories={categories}
+              hidden={hidden}
+              onPress={
+                entry.kind === "TRANSACTION" && entry.read_only
+                  ? undefined
+                  : () => openEntry(entry)
+              }
+              last={i === recent.length - 1}
+            />
+          ))}
+        </Card>
+      </Section>
+
+      <Section title="Plan & organise">
+        <Card flush>
+          {NAV.map((item, i) => (
+            <ListRow
+              key={item.href}
+              leading={
+                <AntDesign
+                  name={item.icon}
+                  size={18}
+                  color={colors.primaryStrong}
+                />
+              }
+              title={item.label}
+              meta={item.hint}
+              onPress={() => router.push(item.href)}
+              testID={item.testID}
+              last={i === NAV.length - 1}
+            />
+          ))}
+        </Card>
+      </Section>
     </Screen>
   );
 }
-
-const s = StyleSheet.create({
-  iconButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: colors.line,
-    backgroundColor: colors.paper,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  stats: { flexDirection: "row", gap: 8 },
-  actions: { flexDirection: "row", gap: 8 },
-  notice: {
-    color: colors.teal,
-    fontSize: 12,
-    fontWeight: "700",
-    backgroundColor: colors.unread,
-    padding: 10,
-    borderRadius: 10,
-  },
-  warning: {
-    color: colors.ink,
-    fontSize: 11,
-    backgroundColor: colors.goldSoft,
-    padding: 10,
-    borderRadius: 10,
-    lineHeight: 15,
-  },
-  subhead: {
-    fontSize: 10,
-    letterSpacing: 1.2,
-    textTransform: "uppercase",
-    fontWeight: "800",
-    color: colors.muted,
-    marginTop: 4,
-  },
-});

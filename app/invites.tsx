@@ -1,21 +1,28 @@
 import AntDesign from "@expo/vector-icons/AntDesign";
-import { useScreenData } from "../src/screenData";
 import { router } from "expo-router";
 import { useState } from "react";
-import {
-  ActivityIndicator,
-  Pressable,
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
 import { apiFetch } from "../src/api";
-import { colors, shadow, type } from "../src/theme";
-import { Button, Card, Empty, ErrorNotice, PageTitle } from "../src/ui-legacy";
+import { useScreenData } from "../src/screenData";
 import type { Friend, Group } from "../src/types";
+import {
+  Avatar,
+  Button,
+  Card,
+  EmptyState,
+  ErrorNotice,
+  ErrorState,
+  Header,
+  LinkText,
+  ListRow,
+  PickerField,
+  Screen,
+  Section,
+  Sheet,
+  SkeletonRows,
+  Stack,
+  useTheme,
+  useToast,
+} from "../src/ui";
 
 type Invite = {
   id: string;
@@ -26,10 +33,16 @@ type Invite = {
 };
 
 export default function Invites() {
+  const { colors } = useTheme();
+  const toast = useToast();
   const [chosenGroup, chooseGroup] = useState("");
   const [chosenFriend, chooseFriend] = useState("");
-  const [sent, setSent] = useState("");
+  const [picker, setPicker] = useState<"group" | "friend" | null>(null);
+  const [formError, setFormError] = useState("");
   const [error, setError] = useState("");
+  const [sending, setSending] = useState(false);
+  const [acting, setActing] = useState("");
+  const [dismissed, setDismissed] = useState<string[]>([]);
   const {
     data,
     loading,
@@ -49,7 +62,9 @@ export default function Invites() {
   );
   const groups = data?.groups ?? [];
   const friends = data?.friends ?? [];
-  const received = data?.invites ?? [];
+  const received = (data?.invites ?? []).filter(
+    (invite) => !dismissed.includes(invite.id),
+  );
   // The first group and friend stand in until the user chooses one that exists.
   const groupId =
     (groups.some((group) => group.id === chosenGroup) && chosenGroup) ||
@@ -60,236 +75,252 @@ export default function Invites() {
       chosenFriend) ||
     friends[0]?.user_id ||
     "";
+  const group = groups.find((item) => item.id === groupId);
+  const friend = friends.find((item) => item.user_id === friendId);
   // Retry and pull-to-refresh start clean: an action's error goes too.
   const refresh = () => {
     setError("");
+    setFormError("");
     return load();
   };
 
   const invite = async () => {
     if (!groupId || !friendId) {
-      setError("Choose a group and a friend.");
+      setFormError("Choose a group and a friend.");
       return;
     }
-    const friend = friends.find((item) => item.user_id === friendId);
-    setError("");
+    setFormError("");
+    setSending(true);
     try {
       await apiFetch(`/api/v1/groups/${groupId}/invites`, {
         method: "POST",
         body: JSON.stringify({ user_id: friendId }),
       });
-      setSent(`Invitation sent to ${friend?.name || "your friend"}.`);
+      toast({
+        message: `Invitation sent to ${friend?.name || "your friend"}.`,
+      });
     } catch (cause) {
-      setError(
+      setFormError(
         cause instanceof Error ? cause.message : "Could not send invitation.",
       );
+    } finally {
+      setSending(false);
+    }
+  };
+  const accept = async (inviteId: string) => {
+    setError("");
+    setActing(inviteId);
+    try {
+      const result = await apiFetch<{ group_id: string }>(
+        `/api/v1/invites/id/${inviteId}/accept`,
+        { method: "POST" },
+      );
+      setDismissed((list) => [...list, inviteId]);
+      router.push(`/groups/${result.group_id}`);
+    } catch (cause) {
+      setError(
+        cause instanceof Error ? cause.message : "Could not accept invitation.",
+      );
+    } finally {
+      setActing("");
+    }
+  };
+  const decline = async (inviteId: string) => {
+    setError("");
+    setActing(inviteId);
+    try {
+      await apiFetch(`/api/v1/invites/id/${inviteId}/decline`, {
+        method: "POST",
+      });
+      setDismissed((list) => [...list, inviteId]);
+      toast({ message: "Invitation declined." });
+    } catch (cause) {
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : "Could not decline invitation.",
+      );
+    } finally {
+      setActing("");
     }
   };
 
-  if (loading) {
-    return (
-      <SafeAreaView style={s.safe}>
-        <ActivityIndicator style={{ flex: 1 }} color={colors.teal} />
-      </SafeAreaView>
-    );
-  }
-
   return (
-    <SafeAreaView style={s.safe}>
-      <ScrollView
-        refreshControl={
-          <RefreshControl
-            refreshing={false}
-            onRefresh={refresh}
-            tintColor={colors.teal}
-          />
-        }
-        contentContainerStyle={s.page}
+    <Screen onRefresh={refresh}>
+      <Header
+        back
+        title="Invites"
+        description="Group invitations, sent and received."
+      />
+      {error ? <ErrorNotice message={error} /> : null}
+      {loadError && data ? (
+        <ErrorNotice message={loadError} retry={() => void refresh()} />
+      ) : null}
+
+      <Section
+        title="Invitations for you"
+        meta={loading ? undefined : `${received.length} awaiting your response`}
       >
-        <PageTitle
-          back
-          eyebrow="BRING PEOPLE IN"
-          title="Invitations"
-          description="Invite accepted friends and keep pending group invitations together."
-        />
-        {error || loadError ? (
-          <ErrorNotice
-            message={error || loadError}
-            retry={() => void refresh()}
-          />
-        ) : null}
-        {sent ? (
-          <View style={s.success}>
-            <Text style={s.successText}>{sent}</Text>
-          </View>
-        ) : null}
-        <Card>
-          <Text style={s.section}>Invite a friend</Text>
-          <Text style={s.meta}>
-            Accepted friends receive a secure link that expires in seven days
-          </Text>
-          {groups.length ? (
-            <>
-              <Text style={s.label}>Group</Text>
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={s.chips}
-              >
-                {groups.map((group) => (
-                  <Pressable
-                    key={group.id}
-                    onPress={() => chooseGroup(group.id)}
-                    style={[s.chip, groupId === group.id && s.chipActive]}
-                  >
-                    <Text
-                      style={[
-                        s.chipText,
-                        groupId === group.id && s.chipTextActive,
-                      ]}
-                    >
-                      {group.name}
-                    </Text>
-                  </Pressable>
-                ))}
-              </ScrollView>
-              {friends.length ? (
-                <>
-                  <Text style={s.label}>Friend</Text>
-                  <ScrollView
-                    horizontal
-                    showsHorizontalScrollIndicator={false}
-                    contentContainerStyle={s.chips}
-                  >
-                    {friends.map((friend) => (
-                      <Pressable
-                        key={friend.user_id}
-                        onPress={() => chooseFriend(friend.user_id)}
-                        style={[
-                          s.chip,
-                          friendId === friend.user_id && s.chipActive,
-                        ]}
-                      >
-                        <Text
-                          style={[
-                            s.chipText,
-                            friendId === friend.user_id && s.chipTextActive,
-                          ]}
-                        >
-                          {friend.name}
-                        </Text>
-                      </Pressable>
-                    ))}
-                  </ScrollView>
-                  <Button
-                    label="Send invitation"
-                    icon="mail"
-                    onPress={() => void invite()}
+        <Card flush>
+          {loading && !data ? (
+            <SkeletonRows count={2} />
+          ) : loadError && !data ? (
+            <ErrorState message={loadError} retry={() => void refresh()} />
+          ) : received.length ? (
+            received.map((inv, i) => (
+              <ListRow
+                key={inv.id}
+                leading={
+                  <AntDesign
+                    name="mail"
+                    size={18}
+                    color={colors.primaryStrong}
                   />
-                </>
-              ) : (
-                <Empty
-                  icon="team"
-                  title="No friends yet"
-                  text="Add a friend before sending a group invitation."
-                />
-              )}
-            </>
+                }
+                title={inv.group_name}
+                meta={`Sent to ${inv.email}`}
+                trailing={
+                  <Stack row gap={2}>
+                    <Button
+                      label="Accept"
+                      size="sm"
+                      variant="primary"
+                      loading={acting === inv.id}
+                      disabled={Boolean(acting) && acting !== inv.id}
+                      onPress={() => void accept(inv.id)}
+                    />
+                    <Button
+                      label="Decline"
+                      size="sm"
+                      disabled={Boolean(acting)}
+                      onPress={() => void decline(inv.id)}
+                    />
+                  </Stack>
+                }
+                last={i === received.length - 1}
+              />
+            ))
           ) : (
-            <Empty
-              icon="team"
-              title="No groups yet"
-              text="Create a group before inviting people."
-            />
-          )}
-        </Card>
-        <Card>
-          <Text style={s.section}>Invitations for you</Text>
-          <Text style={s.meta}>{received.length} awaiting your response</Text>
-          {received.map((inv) => (
-            <View style={s.inviteLine} key={inv.id}>
-              <View style={s.inviteIcon}>
-                <AntDesign name="mail" size={16} color={colors.teal} />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={s.inviteTitle}>{inv.group_name}</Text>
-                <Text style={s.meta}>Sent to {inv.email}</Text>
-              </View>
-              <Text style={s.hint}>
-                Open the link from your email to accept
-              </Text>
-            </View>
-          ))}
-          {!received.length ? (
-            <Empty
+            <EmptyState
               icon="mail"
               title="No pending invites"
               text="Group invitations sent to your email will appear here."
             />
-          ) : null}
+          )}
         </Card>
-        <Pressable
-          style={s.link}
+      </Section>
+
+      <Section
+        title="Invite a friend to a group"
+        meta="Accepted friends receive a secure link that expires in seven days"
+      >
+        <Card>
+          {loading && !data ? (
+            <SkeletonRows count={2} />
+          ) : !groups.length ? (
+            <EmptyState
+              icon="team"
+              title="No groups yet"
+              text="Create a group before inviting people."
+              action={
+                <Button
+                  label="Go to groups"
+                  onPress={() => router.push("/(tabs)/groups")}
+                />
+              }
+            />
+          ) : !friends.length ? (
+            <EmptyState
+              icon="team"
+              title="No friends yet"
+              text="Add a friend before sending a group invitation."
+              action={
+                <Button
+                  label="Go to friends"
+                  onPress={() => router.push("/(tabs)/friends")}
+                />
+              }
+            />
+          ) : (
+            <Stack gap={3}>
+              <PickerField
+                label="Group"
+                value={group?.name}
+                onPress={() => setPicker("group")}
+                testID="invite-group"
+              />
+              <PickerField
+                label="Friend"
+                value={friend?.name}
+                onPress={() => setPicker("friend")}
+                testID="invite-friend"
+              />
+              {formError ? <ErrorNotice message={formError} /> : null}
+              <Button
+                label="Send invitation"
+                icon="mail"
+                variant="primary"
+                loading={sending}
+                onPress={() => void invite()}
+              />
+            </Stack>
+          )}
+        </Card>
+      </Section>
+      <Stack align="center">
+        <LinkText
+          label="Go to friends"
           onPress={() => router.push("/(tabs)/friends")}
-        >
-          <AntDesign name="team" size={14} color={colors.teal} />
-          <Text style={s.linkText}>Go to friends</Text>
-        </Pressable>
-      </ScrollView>
-    </SafeAreaView>
+        />
+      </Stack>
+
+      <Sheet
+        visible={picker === "group"}
+        title="Choose a group"
+        onClose={() => setPicker(null)}
+        testID="invite-group-sheet"
+      >
+        <Card flush>
+          {groups.map((item, i) => (
+            <ListRow
+              key={item.id}
+              leading={<Avatar name={item.name} uri={item.avatar_url} />}
+              title={item.name}
+              meta={item.currency}
+              selected={item.id === groupId}
+              chevron={false}
+              onPress={() => {
+                chooseGroup(item.id);
+                setPicker(null);
+              }}
+              last={i === groups.length - 1}
+            />
+          ))}
+        </Card>
+      </Sheet>
+      <Sheet
+        visible={picker === "friend"}
+        title="Choose a friend"
+        onClose={() => setPicker(null)}
+        testID="invite-friend-sheet"
+      >
+        <Card flush>
+          {friends.map((item, i) => (
+            <ListRow
+              key={item.user_id}
+              leading={<Avatar name={item.name} uri={item.avatar_url} />}
+              title={item.name}
+              selected={item.user_id === friendId}
+              chevron={false}
+              onPress={() => {
+                chooseFriend(item.user_id);
+                setPicker(null);
+              }}
+              last={i === friends.length - 1}
+            />
+          ))}
+        </Card>
+      </Sheet>
+    </Screen>
   );
 }
-
-const s = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: colors.cream },
-  page: { padding: 18, paddingBottom: 110, gap: 14 },
-  section: { color: colors.ink, fontFamily: type.title, fontSize: 22 },
-  meta: { color: colors.muted, fontSize: 10, marginTop: 3, lineHeight: 14 },
-  label: { color: colors.ink, fontSize: 11, fontWeight: "800", marginTop: 12 },
-  chips: { gap: 8, paddingVertical: 8 },
-  chip: {
-    borderWidth: 1,
-    borderColor: colors.line,
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    backgroundColor: colors.paper,
-  },
-  chipActive: { backgroundColor: colors.teal, borderColor: colors.teal },
-  chipText: { color: colors.ink, fontSize: 11, fontWeight: "700" },
-  chipTextActive: { color: colors.white },
-  success: {
-    backgroundColor: colors.sage,
-    padding: 12,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: colors.line,
-  },
-  successText: { color: colors.teal, fontSize: 11, fontWeight: "700" },
-  inviteLine: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    paddingVertical: 12,
-    borderTopWidth: 1,
-    borderTopColor: colors.line,
-  },
-  inviteIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: 11,
-    backgroundColor: colors.sage,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  inviteTitle: { color: colors.ink, fontSize: 12, fontWeight: "800" },
-  hint: { color: colors.muted, fontSize: 9, maxWidth: 110, textAlign: "right" },
-  link: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    justifyContent: "center",
-    padding: 12,
-  },
-  linkText: { color: colors.teal, fontSize: 11, fontWeight: "800" },
-});

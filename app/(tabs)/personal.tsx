@@ -1,33 +1,40 @@
 import AntDesign from "@expo/vector-icons/AntDesign";
-import { useFocusEffect, useLocalSearchParams } from "expo-router";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import {
-  Keyboard,
-  KeyboardAvoidingView,
-  Modal,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
+import { useLocalSearchParams } from "expo-router";
+import { useEffect, useMemo, useState } from "react";
+import { Keyboard } from "react-native";
 import { apiFetch } from "../../src/api";
-import { colors } from "../../src/theme";
-import {
-  Button,
-  Card,
-  ConfirmAction,
-  Empty,
-  ErrorNotice,
-  Field,
-  Loading,
-  PageTitle,
-  Screen,
-  styles,
-} from "../../src/ui-legacy";
+import { useScreenData } from "../../src/screenData";
 import type { Category, PersonalExpense } from "../../src/types";
 import { money, shortDate } from "../../src/types";
+import {
+  Amount,
+  AmountInput,
+  Badge,
+  Button,
+  Card,
+  Chip,
+  ChipRow,
+  ConfirmAction,
+  EmptyState,
+  ErrorNotice,
+  ErrorState,
+  Field,
+  FormActions,
+  Header,
+  IconButton,
+  Input,
+  ListRow,
+  Screen,
+  Section,
+  Sheet,
+  Skeleton,
+  SkeletonRows,
+  Stack,
+  Stat,
+  useTheme,
+  useToast,
+} from "../../src/ui";
+import { Subhead } from "../../src/wallet/ui";
 
 type Stats = {
   total: number;
@@ -39,55 +46,37 @@ const today = () => new Date().toISOString().slice(0, 10);
 
 export default function Personal() {
   const params = useLocalSearchParams<{ new?: string }>();
+  const { colors } = useTheme();
   const month = today().slice(0, 7);
   const monthLabel = new Date(`${month}-01T00:00:00`).toLocaleDateString(
     undefined,
     { month: "short", year: "numeric" },
   );
-  const [expenses, setExpenses] = useState<PersonalExpense[]>([]);
-  const [categories, setCategories] = useState<Category[]>([]);
-  const [stats, setStats] = useState<Stats>();
-  const [budget, setBudget] = useState<Budget>();
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-  const [editor, setEditor] = useState<PersonalExpense | null | undefined>();
-  const [budgetOpen, setBudgetOpen] = useState(false);
-  const [exportMenuOpen, setExportMenuOpen] = useState(false);
-
-  useEffect(() => {
-    if (params.new === "1") setEditor(null);
-  }, [params.new]);
-
-  const load = useCallback(async () => {
-    try {
+  const { data, loading, error, reload } = useScreenData(
+    async () => {
       const [e, c, s, b] = await Promise.all([
         apiFetch<{ data: PersonalExpense[] }>("/api/v1/personal/expenses"),
         apiFetch<{ data: Category[] }>("/api/v1/categories"),
         apiFetch<Stats>("/api/v1/personal/stats"),
         apiFetch<Budget>(`/api/v1/personal/budget?month=${month}`),
       ]);
-      setExpenses(e.data);
-      setCategories(c.data);
-      setStats(s);
-      setBudget(b);
-      setError("");
-    } catch (cause) {
-      setError(
-        cause instanceof Error
-          ? cause.message
-          : "Unable to load personal spending.",
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, [month]);
-
-  useFocusEffect(
-    useCallback(() => {
-      void load();
-    }, [load]),
+      return { expenses: e.data, categories: c.data, stats: s, budget: b };
+    },
+    [month],
+    "Unable to load personal spending.",
   );
+  const [editor, setEditor] = useState<PersonalExpense | null | undefined>();
+  const [budgetOpen, setBudgetOpen] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
 
+  useEffect(() => {
+    if (params.new === "1") setEditor(null);
+  }, [params.new]);
+
+  const expenses = data?.expenses ?? [];
+  const categories = data?.categories ?? [];
+  const stats = data?.stats;
+  const budget = data?.budget;
   const ownCategories = useMemo(
     () => categories.filter((c) => !c.is_system),
     [categories],
@@ -103,253 +92,245 @@ export default function Personal() {
         : 0,
     [budget, stats],
   );
-
-  if (loading)
-    return (
-      <Screen>
-        <Loading label="Loading personal ledger…" />
-      </Screen>
-    );
-
   const currency = budget?.currency || expenses[0]?.currency || "NPR";
+
+  const exportAs = async (format: "csv" | "json") => {
+    const { shareApiFile } = await import("../../src/files");
+    await shareApiFile(
+      `/api/v1/personal/export.${format}`,
+      `settlr-personal.${format}`,
+    );
+    setExportOpen(false);
+  };
+
   return (
-    <Screen>
-      <PageTitle
+    <Screen onRefresh={reload}>
+      <Header
+        back
         eyebrow="PERSONAL LEDGER"
         title="Personal"
         description="Private spending — separate from shared groups."
         action={
-          <Pressable
-            testID="personal-add"
-            accessibilityRole="button"
-            accessibilityLabel="Add personal expense"
-            style={local.add}
+          <IconButton
+            label="Add personal expense"
+            icon="plus"
+            tone="brand"
             onPress={() => setEditor(null)}
-            hitSlop={8}
-          >
-            <AntDesign name="plus" size={18} color={colors.white} />
-          </Pressable>
+            testID="personal-add"
+          />
         }
       />
-      {error ? <ErrorNotice message={error} retry={() => void load()} /> : null}
+      {error && data ? (
+        <ErrorNotice message={error} retry={() => void reload()} />
+      ) : null}
+      {error && !data ? (
+        <ErrorState message={error} retry={() => void reload()} />
+      ) : null}
 
-      <View style={local.metrics}>
-        <Card style={local.metric}>
-          <Text style={local.metricLabel}>SPENT THIS MONTH</Text>
-          <Text
-            style={local.metricValue}
-            numberOfLines={1}
-            adjustsFontSizeToFit
-          >
-            {money(stats?.total || 0, currency)}
-          </Text>
-          <Text style={local.metricHelp}>
-            {expenses.length} expense{expenses.length === 1 ? "" : "s"} ·{" "}
-            {monthLabel}
-          </Text>
+      {loading ? (
+        <Card tone="band" hero>
+          <Stack row gap={4}>
+            <Stack gap={2} style={{ flex: 1 }}>
+              <Skeleton width="60%" height={14} />
+              <Skeleton width="80%" height={28} />
+            </Stack>
+            <Stack gap={2} style={{ flex: 1 }}>
+              <Skeleton width="60%" height={14} />
+              <Skeleton width="80%" height={28} />
+            </Stack>
+          </Stack>
         </Card>
-        <Card style={local.metric}>
-          <Text style={local.metricLabel}>MONTHLY BUDGET</Text>
-          <Text
-            style={[
-              local.metricValue,
-              !budget && local.metricMuted,
-              budgetPercent > 100 && local.metricOver,
-            ]}
-            numberOfLines={1}
-            adjustsFontSizeToFit
-          >
-            {budget ? money(budget.amount, budget.currency) : "Not set"}
-          </Text>
-          <Text
-            style={[local.percent, budgetPercent >= 90 && local.percentWarning]}
-          >
-            {!budget
-              ? "Tap to set a budget"
-              : budgetPercent > 100
-                ? `${money((stats?.total || 0) - budget.amount, budget.currency)} over`
-                : `${budgetPercent}% used · ${money(budget.amount - (stats?.total || 0), budget.currency)} left`}
-          </Text>
-        </Card>
-      </View>
-
-      <View style={{ flexDirection: "row", gap: 8 }}>
-        <View style={{ flex: 1 }}>
-          <Button
-            label="Update budget"
-            testID="personal-budget-open"
-            secondary
-            icon="wallet"
-            onPress={() => setBudgetOpen(true)}
-          />
-        </View>
-        <Pressable
-          testID="personal-export-open"
-          onPress={() => setExportMenuOpen((v) => !v)}
-          style={{
-            width: 44,
-            height: 44,
-            borderRadius: 12,
-            borderWidth: 1,
-            borderColor: colors.line,
-            backgroundColor: colors.paper,
-            alignItems: "center",
-            justifyContent: "center",
-          }}
-          accessibilityLabel="Export"
+      ) : data ? (
+        <Card
+          tone="band"
+          hero
+          onPress={() => setBudgetOpen(true)}
+          accessibilityLabel="Monthly budget"
         >
-          <AntDesign name="ellipsis" size={16} color={colors.ink} />
-        </Pressable>
-      </View>
-      {exportMenuOpen ? (
-        <Card>
-          <Pressable
-            testID="personal-export-csv"
-            onPress={async () => {
-              const { shareApiFile } = await import("../../src/files");
-              await shareApiFile(
-                "/api/v1/personal/export.csv",
-                "settlr-personal.csv",
-              );
-              setExportMenuOpen(false);
-            }}
-            style={{ paddingVertical: 10, flexDirection: "row", gap: 8 }}
-          >
-            <AntDesign name="file-text" size={14} color={colors.teal} />
-            <Text
-              style={{ color: colors.ink, fontSize: 12, fontWeight: "700" }}
-            >
-              Export CSV
-            </Text>
-          </Pressable>
-          <Pressable
-            testID="personal-export-json"
-            onPress={async () => {
-              const { shareApiFile } = await import("../../src/files");
-              await shareApiFile(
-                "/api/v1/personal/export.json",
-                "settlr-personal.json",
-              );
-              setExportMenuOpen(false);
-            }}
-            style={{
-              paddingVertical: 10,
-              flexDirection: "row",
-              gap: 8,
-              borderTopWidth: 1,
-              borderTopColor: colors.line,
-              marginTop: 8,
-              paddingTop: 12,
-            }}
-          >
-            <AntDesign name="file-text" size={14} color={colors.teal} />
-            <Text
-              style={{ color: colors.ink, fontSize: 12, fontWeight: "700" }}
-            >
-              Export JSON
-            </Text>
-          </Pressable>
+          <Stack row gap={4}>
+            <Stat
+              label="Spent this month"
+              onBand
+              style={{ flex: 1 }}
+              value={money(stats?.total || 0, currency)}
+              hint={`${expenses.length} expense${expenses.length === 1 ? "" : "s"} · ${monthLabel}`}
+            />
+            <Stat
+              label="Monthly budget"
+              onBand
+              style={{ flex: 1 }}
+              value={budget ? money(budget.amount, budget.currency) : "Not set"}
+              hint={
+                !budget
+                  ? "Tap to set a budget"
+                  : budgetPercent > 100
+                    ? `${money((stats?.total || 0) - budget.amount, budget.currency)} over`
+                    : `${budgetPercent}% used · ${money(budget.amount - (stats?.total || 0), budget.currency)} left`
+              }
+            />
+          </Stack>
         </Card>
       ) : null}
 
-      <Card>
-        <View style={local.sectionHead}>
-          <Text style={local.sectionTitle}>Recent expenses</Text>
-          <Text style={local.sectionMeta}>{expenses.length} total</Text>
-        </View>
-        {expenses.map((expense) => (
-          <View key={expense.id} style={local.row}>
-            <Pressable
-              testID={`personal-edit-${expense.id}`}
-              style={local.rowMain}
-              onPress={() => setEditor(expense)}
-              accessibilityRole="button"
-              accessibilityLabel={`${expense.description}, ${money(expense.amount, expense.currency)}`}
-            >
-              <Text
-                style={local.rowTitle}
-                numberOfLines={1}
-                ellipsizeMode="tail"
-              >
-                {expense.description}
-              </Text>
-              <Text style={local.meta} numberOfLines={1}>
-                {shortDate(expense.expense_date)} ·{" "}
-                {categories.find((c) => c.id === expense.category_id)?.name ||
-                  "Uncategorized"}
-              </Text>
-            </Pressable>
-            <Text style={local.amount} numberOfLines={1}>
-              {money(expense.amount, expense.currency)}
-            </Text>
-            <ConfirmAction
-              title="Delete personal expense?"
-              description={`“${expense.description}” will be permanently removed.`}
-              onConfirm={async () => {
-                await apiFetch(`/api/v1/personal/expenses/${expense.id}`, {
-                  method: "DELETE",
-                });
-                await load();
-              }}
-            >
-              {(open) => (
-                <Pressable
-                  testID={`personal-delete-${expense.id}`}
-                  accessibilityLabel={`Delete ${expense.description}`}
-                  onPress={open}
-                  hitSlop={10}
-                  style={local.deleteBtn}
-                >
-                  <AntDesign name="delete" size={16} color={colors.coral} />
-                </Pressable>
-              )}
-            </ConfirmAction>
-          </View>
-        ))}
-        {!expenses.length ? (
-          <Empty
-            icon="wallet"
-            title="No personal expenses"
-            text="Add your first expense to start tracking your month."
-          />
-        ) : null}
-      </Card>
+      <Stack row gap={2} align="center">
+        <Button
+          label="Update budget"
+          icon="wallet"
+          onPress={() => setBudgetOpen(true)}
+          testID="personal-budget-open"
+          style={{ flex: 1 }}
+        />
+        <IconButton
+          label="Export"
+          icon="ellipsis"
+          onPress={() => setExportOpen(true)}
+          testID="personal-export-open"
+        />
+      </Stack>
 
-      <Card>
-        <Text style={local.sectionTitle}>Categories</Text>
-        <Text style={local.sectionHelp}>Group your personal spending.</Text>
-        <CategoryCreator onSaved={load} />
-        {ownCategories.length ? (
-          <>
-            <Text style={local.fieldLabel}>Yours</Text>
-            <View style={local.categoryWrap}>
-              {ownCategories.map((category) => (
-                <CategoryChip key={category.id} category={category} />
-              ))}
-            </View>
-          </>
-        ) : null}
-        {systemCategories.length ? (
-          <>
-            <Text style={local.fieldLabel}>Built in</Text>
-            <View style={local.categoryWrap}>
-              {systemCategories.map((category) => (
-                <CategoryChip key={category.id} category={category} />
-              ))}
-            </View>
-          </>
-        ) : null}
-        {!categories.length ? (
-          <Text style={local.meta}>No categories yet. Create one above.</Text>
-        ) : null}
-      </Card>
+      <Section title="Recent expenses" meta={`${expenses.length} total`}>
+        <Card flush>
+          {loading ? <SkeletonRows count={4} /> : null}
+          {data && !expenses.length ? (
+            <EmptyState
+              icon="wallet"
+              title="No personal expenses"
+              text="Add your first expense to start tracking your month."
+              action={
+                <Button
+                  label="Add expense"
+                  variant="primary"
+                  onPress={() => setEditor(null)}
+                />
+              }
+            />
+          ) : null}
+          {expenses.map((expense, i) => (
+            <ListRow
+              key={expense.id}
+              title={expense.description}
+              meta={`${shortDate(expense.expense_date)} · ${
+                categories.find((c) => c.id === expense.category_id)?.name ||
+                "Uncategorized"
+              }`}
+              trailing={
+                <Stack row align="center" gap={1}>
+                  <Amount minor={expense.amount} currency={expense.currency} />
+                  <ConfirmAction
+                    title="Delete personal expense?"
+                    description={`“${expense.description}” will be permanently removed.`}
+                    onConfirm={async () => {
+                      await apiFetch(
+                        `/api/v1/personal/expenses/${expense.id}`,
+                        {
+                          method: "DELETE",
+                        },
+                      );
+                      await reload();
+                    }}
+                  >
+                    {(open) => (
+                      <IconButton
+                        label={`Delete ${expense.description}`}
+                        icon="delete"
+                        tone="danger"
+                        onPress={open}
+                        testID={`personal-delete-${expense.id}`}
+                      />
+                    )}
+                  </ConfirmAction>
+                </Stack>
+              }
+              onPress={() => setEditor(expense)}
+              chevron={false}
+              accessibilityLabel={`${expense.description}, ${money(expense.amount, expense.currency)}`}
+              testID={`personal-edit-${expense.id}`}
+              last={i === expenses.length - 1}
+            />
+          ))}
+        </Card>
+      </Section>
+
+      <Section title="Categories" meta="Group your personal spending.">
+        <Card>
+          <Stack gap={4}>
+            <CategoryCreator onSaved={reload} color={colors.primary} />
+            {ownCategories.length ? (
+              <Stack gap={2}>
+                <Subhead>Yours</Subhead>
+                <Stack row wrap gap={2}>
+                  {ownCategories.map((category) => (
+                    <Badge key={category.id} tone="brand">
+                      {category.name}
+                    </Badge>
+                  ))}
+                </Stack>
+              </Stack>
+            ) : null}
+            {systemCategories.length ? (
+              <Stack gap={2}>
+                <Subhead>Built in</Subhead>
+                <Stack row wrap gap={2}>
+                  {systemCategories.map((category) => (
+                    <Badge key={category.id}>{category.name}</Badge>
+                  ))}
+                </Stack>
+              </Stack>
+            ) : null}
+            {data && !categories.length ? (
+              <EmptyState
+                icon="tags"
+                title="No categories yet"
+                text="Create one above."
+              />
+            ) : null}
+          </Stack>
+        </Card>
+      </Section>
+
+      <Sheet
+        visible={exportOpen}
+        title="Export"
+        description="Your personal expenses as a file."
+        onClose={() => setExportOpen(false)}
+      >
+        <Card flush>
+          <ListRow
+            leading={
+              <AntDesign
+                name="file-text"
+                size={18}
+                color={colors.primaryStrong}
+              />
+            }
+            title="Export CSV"
+            onPress={() => void exportAs("csv")}
+            chevron={false}
+            testID="personal-export-csv"
+          />
+          <ListRow
+            leading={
+              <AntDesign
+                name="file-text"
+                size={18}
+                color={colors.primaryStrong}
+              />
+            }
+            title="Export JSON"
+            onPress={() => void exportAs("json")}
+            chevron={false}
+            testID="personal-export-json"
+            last
+          />
+        </Card>
+      </Sheet>
 
       {editor !== undefined ? (
         <ExpenseEditor
           expense={editor}
           categories={categories}
           onClose={() => setEditor(undefined)}
-          onSaved={load}
+          onSaved={reload}
         />
       ) : null}
       {budgetOpen ? (
@@ -357,7 +338,7 @@ export default function Personal() {
           budget={budget}
           month={month}
           onClose={() => setBudgetOpen(false)}
-          onSaved={load}
+          onSaved={reload}
         />
       ) : null}
     </Screen>
@@ -375,6 +356,7 @@ function ExpenseEditor({
   onClose: () => void;
   onSaved: () => Promise<void>;
 }) {
+  const toast = useToast();
   const [description, setDescription] = useState(expense?.description || "");
   const [amount, setAmount] = useState(
     expense ? String(expense.amount / 100) : "",
@@ -383,17 +365,19 @@ function ExpenseEditor({
   const [notes, setNotes] = useState(expense?.notes || "");
   const [category, setCategory] = useState(expense?.category_id || "");
   const [busy, setBusy] = useState(false);
+  const [descriptionError, setDescriptionError] = useState("");
+  const [amountError, setAmountError] = useState("");
   const [error, setError] = useState("");
 
   const save = async () => {
     if (busy) return;
     const cents = Math.round(Number(amount.replace(/,/g, "")) * 100);
     if (!description.trim()) {
-      setError("Enter a description.");
+      setDescriptionError("Enter a description.");
       return;
     }
     if (!Number.isFinite(cents) || cents <= 0) {
-      setError("Enter an amount greater than zero.");
+      setAmountError("Enter an amount greater than zero.");
       return;
     }
     setBusy(true);
@@ -415,6 +399,7 @@ function ExpenseEditor({
         },
       );
       await onSaved();
+      toast({ message: expense ? "Expense updated." : "Expense added." });
       onClose();
     } catch (cause) {
       setError(
@@ -426,134 +411,90 @@ function ExpenseEditor({
   };
 
   return (
-    <Modal
-      transparent
+    <Sheet
       visible
-      animationType="slide"
-      onRequestClose={onClose}
-      statusBarTranslucent
+      title={expense ? "Edit personal expense" : "Add personal expense"}
+      onClose={onClose}
+      testID="personal-editor"
+      footer={
+        <FormActions
+          error={error}
+          onCancel={onClose}
+          primary={
+            <Button
+              label={busy ? "Saving…" : "Save expense"}
+              variant="primary"
+              loading={busy}
+              onPress={() => void save()}
+              testID="personal-submit"
+            />
+          }
+        />
+      }
     >
-      <View style={styles.backdrop}>
-        <KeyboardAvoidingView
-          behavior={Platform.OS === "ios" ? "padding" : undefined}
-          style={{ flex: 1, width: "100%" }}
-        >
-          <ScrollView
-            contentContainerStyle={{ padding: 16, paddingBottom: 96 }}
-            keyboardShouldPersistTaps="handled"
-            keyboardDismissMode="on-drag"
-            showsVerticalScrollIndicator={false}
-          >
-            <Card
-              style={[
-                local.sheet,
-                { maxWidth: 560, width: "100%", alignSelf: "center" },
-              ]}
-            >
-              <View style={local.sheetHead}>
-                <Text style={local.sheetTitle}>
-                  {expense ? "Edit personal expense" : "Add personal expense"}
-                </Text>
-                <Pressable
-                  onPress={onClose}
-                  hitSlop={10}
-                  style={local.closeBtn}
-                >
-                  <AntDesign name="close" size={14} color={colors.ink} />
-                </Pressable>
-              </View>
-              <Field
-                label="Description *"
-                testID="personal-description"
-                value={description}
-                onChangeText={(v) => {
-                  setDescription(v);
-                  if (error) setError("");
-                }}
-                placeholder="Groceries, coffee, transport…"
-                maxLength={120}
-              />
-              <Field
-                label="Amount *"
-                testID="personal-amount"
-                value={amount}
-                onChangeText={(v) => {
-                  setAmount(v.replace(/[^0-9.,]/g, ""));
-                  if (error) setError("");
-                }}
-                keyboardType="decimal-pad"
-                placeholder="0.00"
-                returnKeyType="done"
-                onSubmitEditing={Keyboard.dismiss}
-              />
-              <View style={styles.dialogActions}>
-                <Button
-                  label="Cancel"
-                  secondary
-                  onPress={onClose}
-                  disabled={busy}
+      <Input
+        label="Description"
+        testID="personal-description"
+        value={description}
+        onChangeText={(v) => {
+          setDescription(v);
+          if (descriptionError) setDescriptionError("");
+          if (error) setError("");
+        }}
+        placeholder="Groceries, coffee, transport…"
+        maxLength={120}
+        error={descriptionError}
+      />
+      <AmountInput
+        label="Amount"
+        currency={expense?.currency || "NPR"}
+        testID="personal-amount"
+        value={amount}
+        onChangeText={(v) => {
+          setAmount(v.replace(/[^0-9.,]/g, ""));
+          if (amountError) setAmountError("");
+          if (error) setError("");
+        }}
+        returnKeyType="done"
+        onSubmitEditing={Keyboard.dismiss}
+        error={amountError}
+      />
+      <Subhead>Optional details</Subhead>
+      <Input
+        label="Date"
+        testID="personal-date"
+        value={date}
+        onChangeText={setDate}
+        placeholder="YYYY-MM-DD"
+        optional
+      />
+      <Input
+        label="Notes"
+        testID="personal-notes"
+        value={notes}
+        onChangeText={setNotes}
+        multiline
+        placeholder="Optional note"
+        optional
+      />
+      {categories.length ? (
+        <Field label="Category" optional>
+          <ChipRow label="Category">
+            {categories.map((item) => {
+              const active = category === item.id;
+              return (
+                <Chip
+                  key={item.id}
+                  label={item.name}
+                  selected={active}
+                  onPress={() => setCategory(active ? "" : item.id)}
                 />
-                <Button
-                  testID="personal-submit"
-                  label={busy ? "Saving…" : "Save expense"}
-                  disabled={busy}
-                  onPress={() => void save()}
-                />
-              </View>
-              {error ? <ErrorNotice message={error} /> : null}
-              <Text style={local.optionalDetails}>Optional details</Text>
-              <Field
-                label="Date"
-                testID="personal-date"
-                value={date}
-                onChangeText={setDate}
-                placeholder="YYYY-MM-DD"
-              />
-              <Field
-                label="Notes"
-                testID="personal-notes"
-                value={notes}
-                onChangeText={setNotes}
-                multiline
-                placeholder="Optional note"
-              />
-              {categories.length ? (
-                <View style={{ gap: 8 }}>
-                  <Text style={local.fieldLabel}>Category</Text>
-                  <ScrollView
-                    horizontal
-                    showsHorizontalScrollIndicator={false}
-                    contentContainerStyle={local.chipRow}
-                  >
-                    {categories.map((item) => {
-                      const active = category === item.id;
-                      return (
-                        <Pressable
-                          key={item.id}
-                          onPress={() => setCategory(active ? "" : item.id)}
-                          style={[local.chip, active && local.chipActive]}
-                          accessibilityRole="button"
-                          accessibilityState={{ selected: active }}
-                        >
-                          <Text
-                            style={[
-                              local.chipText,
-                              active && local.chipTextActive,
-                            ]}
-                          >
-                            {item.name}
-                          </Text>
-                        </Pressable>
-                      );
-                    })}
-                  </ScrollView>
-                </View>
-              ) : null}
-            </Card>
-          </ScrollView>
-        </KeyboardAvoidingView>
-      </View>
-    </Modal>
+              );
+            })}
+          </ChipRow>
+        </Field>
+      ) : null}
+    </Sheet>
   );
 }
 
@@ -568,16 +509,18 @@ function BudgetEditor({
   onClose: () => void;
   onSaved: () => Promise<void>;
 }) {
+  const toast = useToast();
   const [amount, setAmount] = useState(
     budget ? String(budget.amount / 100) : "",
   );
+  const [amountError, setAmountError] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const save = async () => {
     if (busy) return;
     const cents = Math.round(Number(amount.replace(/,/g, "")) * 100);
     if (!Number.isFinite(cents) || cents < 0) {
-      setError("Enter a valid budget (0 or more).");
+      setAmountError("Enter a valid budget (0 or more).");
       return;
     }
     setBusy(true);
@@ -590,6 +533,7 @@ function BudgetEditor({
         }),
       });
       await onSaved();
+      toast({ message: "Budget updated." });
       onClose();
     } catch (cause) {
       setError(
@@ -600,93 +544,51 @@ function BudgetEditor({
     }
   };
   return (
-    <Modal
-      transparent
+    <Sheet
       visible
-      animationType="fade"
-      onRequestClose={onClose}
-      statusBarTranslucent
+      title={`Monthly budget · ${month}`}
+      onClose={onClose}
+      testID="personal-budget-editor"
+      footer={
+        <FormActions
+          error={error}
+          onCancel={onClose}
+          primary={
+            <Button
+              label={busy ? "Saving…" : "Update budget"}
+              variant="primary"
+              loading={busy}
+              onPress={() => void save()}
+              testID="personal-budget-submit"
+            />
+          }
+        />
+      }
     >
-      <View style={styles.backdrop}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
-        <KeyboardAvoidingView
-          style={{ flex: 1, width: "100%" }}
-          behavior={Platform.OS === "ios" ? "padding" : undefined}
-        >
-          <ScrollView
-            contentContainerStyle={{
-              flexGrow: 1,
-              justifyContent: "center",
-              padding: 16,
-            }}
-            keyboardShouldPersistTaps="handled"
-            keyboardDismissMode="on-drag"
-          >
-            <View style={{ width: "100%", maxWidth: 420, alignSelf: "center" }}>
-              <Card style={local.sheet}>
-                <View style={local.sheetHead}>
-                  <Text style={local.sheetTitle}>Monthly budget · {month}</Text>
-                  <Pressable
-                    onPress={onClose}
-                    hitSlop={10}
-                    style={local.closeBtn}
-                  >
-                    <AntDesign name="close" size={14} color={colors.ink} />
-                  </Pressable>
-                </View>
-                <Field
-                  label="Budget amount"
-                  testID="personal-budget-amount"
-                  value={amount}
-                  onChangeText={(v) => {
-                    setAmount(v.replace(/[^0-9.,]/g, ""));
-                    if (error) setError("");
-                  }}
-                  keyboardType="decimal-pad"
-                  placeholder="0.00"
-                />
-                <Text style={local.help}>
-                  Leave empty or 0 to remove the budget. You’ll see % used on
-                  the overview.
-                </Text>
-                {error ? <ErrorNotice message={error} /> : null}
-                <View style={styles.dialogActions}>
-                  <Button
-                    label="Cancel"
-                    secondary
-                    onPress={onClose}
-                    disabled={busy}
-                  />
-                  <Button
-                    label={busy ? "Saving…" : "Update budget"}
-                    testID="personal-budget-submit"
-                    disabled={busy}
-                    onPress={() => void save()}
-                  />
-                </View>
-              </Card>
-            </View>
-          </ScrollView>
-        </KeyboardAvoidingView>
-      </View>
-    </Modal>
-  );
-}
-
-function CategoryChip({ category }: { category: Category }) {
-  return (
-    <View style={local.category}>
-      <View
-        style={[local.dot, { backgroundColor: category.color || colors.teal }]}
+      <AmountInput
+        label="Budget amount"
+        currency={budget?.currency || "NPR"}
+        testID="personal-budget-amount"
+        value={amount}
+        onChangeText={(v) => {
+          setAmount(v.replace(/[^0-9.,]/g, ""));
+          if (amountError) setAmountError("");
+          if (error) setError("");
+        }}
+        error={amountError}
+        hint="Leave empty or 0 to remove the budget. You’ll see % used on the overview."
       />
-      <Text style={local.rowTitle} numberOfLines={1}>
-        {category.name}
-      </Text>
-    </View>
+    </Sheet>
   );
 }
 
-function CategoryCreator({ onSaved }: { onSaved: () => Promise<void> }) {
+function CategoryCreator({
+  onSaved,
+  color,
+}: {
+  onSaved: () => Promise<void>;
+  color: string;
+}) {
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -697,11 +599,7 @@ function CategoryCreator({ onSaved }: { onSaved: () => Promise<void> }) {
     try {
       await apiFetch("/api/v1/categories", {
         method: "POST",
-        body: JSON.stringify({
-          name: name.trim(),
-          icon: "tag",
-          color: colors.teal,
-        }),
+        body: JSON.stringify({ name: name.trim(), icon: "tag", color }),
       });
       setName("");
       await onSaved();
@@ -714,9 +612,9 @@ function CategoryCreator({ onSaved }: { onSaved: () => Promise<void> }) {
     }
   };
   return (
-    <View style={local.newCategory}>
-      <View style={{ flex: 1 }}>
-        <Field
+    <Stack row gap={2} align="flex-end">
+      <Stack style={{ flex: 1 }}>
+        <Input
           label="New category"
           testID="personal-category-name"
           value={name}
@@ -728,172 +626,16 @@ function CategoryCreator({ onSaved }: { onSaved: () => Promise<void> }) {
           maxLength={30}
           onSubmitEditing={() => void create()}
           returnKeyType="done"
+          error={error}
         />
-        {error ? <Text style={local.errorSm}>{error}</Text> : null}
-      </View>
-      <View style={{ paddingBottom: 2 }}>
-        <Button
-          label={busy ? "…" : "Add"}
-          testID="personal-category-submit"
-          secondary
-          disabled={busy || !name.trim()}
-          onPress={() => void create()}
-        />
-      </View>
-    </View>
+      </Stack>
+      <Button
+        label="Add"
+        loading={busy}
+        disabled={busy || !name.trim()}
+        onPress={() => void create()}
+        testID="personal-category-submit"
+      />
+    </Stack>
   );
 }
-
-const local = StyleSheet.create({
-  add: {
-    width: 44,
-    height: 44,
-    borderRadius: 12,
-    backgroundColor: colors.teal,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  metrics: { flexDirection: "row", gap: 10 },
-  metric: { flex: 1, gap: 4 },
-  metricLabel: {
-    fontSize: 10,
-    fontWeight: "800",
-    letterSpacing: 1,
-    color: colors.muted,
-    textTransform: "uppercase",
-  },
-  metricValue: {
-    color: colors.teal,
-    fontSize: 18,
-    fontWeight: "800",
-    marginTop: 4,
-    lineHeight: 22,
-  },
-  metricMuted: { color: colors.muted, fontSize: 14 },
-  metricOver: { color: colors.coral },
-  metricHelp: {
-    color: colors.muted,
-    fontSize: 10,
-    lineHeight: 13,
-    marginTop: 2,
-  },
-  percent: {
-    color: colors.muted,
-    fontSize: 11,
-    marginTop: 2,
-    fontWeight: "600",
-  },
-  percentWarning: { color: colors.coral, fontWeight: "800" },
-  sectionTitle: {
-    color: colors.ink,
-    fontFamily: "serif",
-    fontSize: 18,
-    lineHeight: 22,
-  },
-  sectionHelp: {
-    color: colors.muted,
-    fontSize: 11,
-    lineHeight: 14,
-    marginTop: 2,
-  },
-  sectionHead: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "baseline",
-  },
-  sectionMeta: { color: colors.muted, fontSize: 11, fontWeight: "600" },
-  row: {
-    flexDirection: "row",
-    gap: 10,
-    alignItems: "center",
-    paddingVertical: 8,
-    borderTopWidth: 1,
-    borderColor: colors.line,
-    minHeight: 56,
-  },
-  rowMain: { flex: 1, minWidth: 0, gap: 3 },
-  rowTitle: {
-    color: colors.ink,
-    fontSize: 13,
-    fontWeight: "700",
-    lineHeight: 16,
-  },
-  meta: { color: colors.muted, fontSize: 11, lineHeight: 14 },
-  amount: {
-    color: colors.ink,
-    fontSize: 13,
-    fontWeight: "800",
-    flexShrink: 0,
-  },
-  deleteBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 10,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  categoryWrap: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
-  category: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 7,
-    paddingVertical: 6,
-    paddingHorizontal: 10,
-    borderWidth: 1,
-    borderColor: colors.line,
-    borderRadius: 999,
-    backgroundColor: colors.paper,
-    maxWidth: "100%",
-  },
-  dot: { width: 9, height: 9, borderRadius: 5 },
-  sheet: { gap: 12 },
-  sheetTitle: {
-    color: colors.ink,
-    fontFamily: "serif",
-    fontSize: 20,
-    lineHeight: 24,
-  },
-  sheetHead: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    gap: 12,
-  },
-  closeBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 10,
-    backgroundColor: colors.sage,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  optionalDetails: {
-    color: colors.muted,
-    fontSize: 11,
-    fontWeight: "700",
-    letterSpacing: 0.5,
-    textTransform: "uppercase",
-  },
-  fieldLabel: {
-    color: colors.ink,
-    fontSize: 11,
-    fontWeight: "700",
-    marginBottom: 6,
-  },
-  chipRow: { gap: 8, paddingVertical: 2, paddingRight: 12 },
-  chip: {
-    borderWidth: 1,
-    borderColor: colors.line,
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    backgroundColor: colors.paper,
-    minHeight: 36,
-  },
-  chipActive: { backgroundColor: colors.teal, borderColor: colors.teal },
-  chipText: { color: colors.ink, fontSize: 11, fontWeight: "700" },
-  chipTextActive: { color: colors.white },
-  newCategory: { flexDirection: "row", alignItems: "flex-end", gap: 8 },
-  help: { color: colors.muted, fontSize: 11, lineHeight: 14, marginTop: 4 },
-  errorSm: { color: colors.coral, fontSize: 11, marginTop: 4 },
-});

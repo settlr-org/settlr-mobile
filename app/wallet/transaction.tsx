@@ -1,19 +1,25 @@
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { View } from "react-native";
 import { apiFetch } from "../../src/api";
-import { colors } from "../../src/theme";
 import {
+  AmountInput,
   Button,
   Card,
+  Chip,
+  ChipRow,
   ConfirmAction,
   ErrorNotice,
   Field,
   FormActions,
-  Loading,
-  PageTitle,
+  Header,
+  Input,
+  PickerField,
   Screen,
-} from "../../src/ui-legacy";
+  Segmented,
+  SkeletonRows,
+  Stack,
+} from "../../src/ui";
 import {
   Transaction,
   TxnType,
@@ -26,19 +32,22 @@ import {
   parseAmount,
   walletWrite,
 } from "../../src/wallet";
-import {
-  Chip,
-  ChipRow,
-  Label,
-  Segment,
-  useWalletRefs,
-} from "../../src/wallet-ui-legacy";
+import { useWalletRefs } from "../../src/wallet/data";
+import { ColorDot, OptionSheet } from "../../src/wallet/ui";
 
-const TYPES: { value: TxnType; label: string }[] = [
-  { value: "EXPENSE", label: "Expense" },
-  { value: "INCOME", label: "Income" },
-  { value: "TRANSFER", label: "Transfer" },
+const TYPES: { value: TxnType; label: string; testID: string }[] = [
+  { value: "EXPENSE", label: "Expense", testID: "txn-type-expense" },
+  { value: "INCOME", label: "Income", testID: "txn-type-income" },
+  { value: "TRANSFER", label: "Transfer", testID: "txn-type-transfer" },
 ];
+
+type Errors = {
+  amount?: string;
+  account?: string;
+  toAccount?: string;
+  toAmount?: string;
+  date?: string;
+};
 
 export default function TransactionEditor() {
   const params = useLocalSearchParams<{
@@ -65,7 +74,9 @@ export default function TransactionEditor() {
   const [tagIds, setTagIds] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [fieldErrors, setFieldErrors] = useState<Errors>({});
   const [loading, setLoading] = useState(Boolean(id));
+  const [categoryOpen, setCategoryOpen] = useState(false);
 
   useEffect(() => {
     if (!id) return;
@@ -114,30 +125,37 @@ export default function TransactionEditor() {
     account.currency !== toAccount.currency;
   const amountMinor = parseAmount(amountText);
 
+  const fail = (field: keyof Errors, message: string) =>
+    setFieldErrors({ [field]: message });
+
   const save = async () => {
     if (busy) return;
+    setFieldErrors({});
     if (!amountMinor) {
-      setError("Enter an amount greater than zero.");
+      fail("amount", "Enter an amount greater than zero.");
       return;
     }
     if (!account) {
-      setError("Choose an account.");
+      fail("account", "Choose an account.");
       return;
     }
     if (!isDateInput(date)) {
-      setError("Enter the date as YYYY-MM-DD.");
+      fail("date", "Enter the date as YYYY-MM-DD.");
       return;
     }
     let toAmount: number | null = null;
     if (type === "TRANSFER") {
       if (!toAccount || toAccount.id === account.id) {
-        setError("Choose a different account to transfer to.");
+        fail("toAccount", "Choose a different account to transfer to.");
         return;
       }
       if (crossCurrency) {
         toAmount = parseAmount(toAmountText);
         if (!toAmount) {
-          setError(`Enter the amount received in ${toAccount.currency}.`);
+          fail(
+            "toAmount",
+            `Enter the amount received in ${toAccount.currency}.`,
+          );
           return;
         }
       }
@@ -197,10 +215,26 @@ export default function TransactionEditor() {
       ids.includes(tagId) ? ids.filter((i) => i !== tagId) : [...ids, tagId],
     );
 
+  const header = (
+    <Header
+      back
+      eyebrow="WALLET"
+      title={id ? "Edit transaction" : "New transaction"}
+      description={
+        id && original?.occurred_at
+          ? `Recorded ${original.occurred_at.slice(0, 10)}`
+          : "Money in, money out or a move between accounts."
+      }
+    />
+  );
+
   if (loading || (!refs && !refsError))
     return (
       <Screen>
-        <Loading />
+        {header}
+        <Card flush>
+          <SkeletonRows count={5} />
+        </Card>
       </Screen>
     );
 
@@ -209,6 +243,28 @@ export default function TransactionEditor() {
     label: c.name,
     color: c.color,
   }));
+  const category = refs?.categories.find((c) => c.id === categoryId);
+  const accountChips = (
+    list: typeof accounts,
+    value: string,
+    onChange: (id: string) => void,
+    testID: string,
+  ) => (
+    <View testID={testID}>
+      <ChipRow label={testID}>
+        {list.map((a) => (
+          <Chip
+            key={a.id}
+            label={`${a.name} · ${a.currency}`}
+            leading={<ColorDot color={a.color} />}
+            selected={value === a.id}
+            onPress={() => onChange(a.id)}
+            testID={`${testID}-${a.id}`}
+          />
+        ))}
+      </ChipRow>
+    </View>
+  );
 
   return (
     <Screen
@@ -221,6 +277,8 @@ export default function TransactionEditor() {
               label={
                 busy ? "Saving…" : id ? "Save changes" : "Save transaction"
               }
+              variant="primary"
+              loading={busy}
               disabled={busy || !accounts.length}
               onPress={() => void save()}
               testID="txn-submit"
@@ -229,185 +287,170 @@ export default function TransactionEditor() {
         />
       }
     >
-      <PageTitle
-        back
-        eyebrow="WALLET"
-        title={id ? "Edit transaction" : "New transaction"}
-        description={
-          id && original?.occurred_at
-            ? `Recorded ${original.occurred_at.slice(0, 10)}`
-            : "Money in, money out or a move between accounts."
-        }
-      />
+      {header}
       {refsError ? (
         <ErrorNotice message={refsError} retry={() => void reload()} />
       ) : null}
       {!accounts.length && refs ? (
         <ErrorNotice
           message="Create an account first so the transaction has somewhere to live."
+          retryLabel="New account"
           retry={() => router.replace("/wallet/account-edit")}
         />
       ) : null}
       <Card>
-        <Segment
-          options={TYPES}
-          value={type}
-          onChange={(value) => {
-            setType(value);
-            if (value === "TRANSFER") setCategoryId("");
-          }}
-          testID="txn-type"
-        />
-        <Field
-          label={`Amount${account ? ` (${account.currency})` : ""}`}
-          testID="txn-amount"
-          value={amountText}
-          onChangeText={setAmountText}
-          keyboardType="decimal-pad"
-          placeholder="0.00"
-          autoFocus={!id}
-        />
-        {amountMinor && account ? (
-          <Text style={s.preview}>
-            {formatMoney(amountMinor, account.currency)}
-          </Text>
-        ) : null}
-        <Label>{type === "TRANSFER" ? "From account" : "Account"}</Label>
-        <ChipRow
-          options={accounts.map((a) => ({
-            value: a.id,
-            label: `${a.name} · ${a.currency}`,
-            color: a.color,
-          }))}
-          value={accountId}
-          onChange={setAccountId}
-          testID="txn-account"
-        />
-        {type === "TRANSFER" ? (
-          <>
-            <Label>To account</Label>
-            <ChipRow
-              options={accounts
-                .filter((a) => a.id !== accountId)
-                .map((a) => ({
-                  value: a.id,
-                  label: `${a.name} · ${a.currency}`,
-                  color: a.color,
-                }))}
-              value={toAccountId}
-              onChange={setToAccountId}
-              testID="txn-to-account"
-            />
-            {crossCurrency ? (
-              <Field
-                label={`Amount received (${toAccount!.currency})`}
-                testID="txn-to-amount"
-                value={toAmountText}
-                onChangeText={setToAmountText}
-                keyboardType="decimal-pad"
-                placeholder="0.00"
-              />
-            ) : null}
-          </>
-        ) : (
-          <>
-            <Label>Category</Label>
-            <ChipRow
-              options={categories}
-              value={categoryId}
-              onChange={setCategoryId}
-              allowNone="None"
+        <Stack gap={4}>
+          <AmountInput
+            label="Amount"
+            currency={account?.currency ?? "NPR"}
+            testID="txn-amount"
+            value={amountText}
+            onChangeText={setAmountText}
+            autoFocus={!id}
+            error={fieldErrors.amount}
+            hint={
+              amountMinor && account
+                ? formatMoney(amountMinor, account.currency)
+                : undefined
+            }
+          />
+          <Segmented
+            options={TYPES}
+            value={type}
+            onChange={(value) => {
+              setType(value);
+              if (value === "TRANSFER") setCategoryId("");
+            }}
+            label="Type"
+            testID="txn-type"
+          />
+          <Field
+            label={type === "TRANSFER" ? "From account" : "Account"}
+            error={fieldErrors.account}
+          >
+            {accountChips(accounts, accountId, setAccountId, "txn-account")}
+          </Field>
+          {type === "TRANSFER" ? (
+            <>
+              <Field label="To account" error={fieldErrors.toAccount}>
+                {accountChips(
+                  accounts.filter((a) => a.id !== accountId),
+                  toAccountId,
+                  setToAccountId,
+                  "txn-to-account",
+                )}
+              </Field>
+              {crossCurrency ? (
+                <AmountInput
+                  label="Amount received"
+                  currency={toAccount!.currency}
+                  testID="txn-to-amount"
+                  value={toAmountText}
+                  onChangeText={setToAmountText}
+                  error={fieldErrors.toAmount}
+                />
+              ) : null}
+            </>
+          ) : (
+            <PickerField
+              label="Category"
+              value={category?.name}
+              placeholder="None"
+              optional
+              onPress={() => setCategoryOpen(true)}
               testID="txn-category"
             />
-          </>
-        )}
-        <Field
-          label="Title"
-          testID="txn-title"
-          value={title}
-          onChangeText={setTitle}
-          placeholder={
-            type === "INCOME"
-              ? "Salary, refund…"
-              : type === "TRANSFER"
-                ? "Top-up, savings…"
-                : "Groceries, rent…"
-          }
-          maxLength={120}
-        />
-        <Field
-          label="Date"
-          testID="txn-date"
-          value={date}
-          onChangeText={setDate}
-          placeholder="YYYY-MM-DD"
-          autoCapitalize="none"
-        />
-        <Field
-          label="Notes"
-          testID="txn-notes"
-          value={description}
-          onChangeText={setDescription}
-          placeholder="Optional"
-          multiline
-        />
-        {refs?.tags.length ? (
-          <>
-            <Label>Tags</Label>
-            <View style={s.tags}>
-              {refs.tags.map((tag) => (
-                <Chip
-                  key={tag.id}
-                  label={tag.name}
-                  color={tag.color}
-                  active={tagIds.includes(tag.id)}
-                  onPress={() => toggleTag(tag.id)}
-                />
-              ))}
-            </View>
-          </>
-        ) : null}
+          )}
+          <Input
+            label="Title"
+            testID="txn-title"
+            value={title}
+            onChangeText={setTitle}
+            placeholder={
+              type === "INCOME"
+                ? "Salary, refund…"
+                : type === "TRANSFER"
+                  ? "Top-up, savings…"
+                  : "Groceries, rent…"
+            }
+            maxLength={120}
+          />
+          <Input
+            label="Date"
+            testID="txn-date"
+            value={date}
+            onChangeText={setDate}
+            placeholder="YYYY-MM-DD"
+            autoCapitalize="none"
+            error={fieldErrors.date}
+          />
+          <Input
+            label="Notes"
+            testID="txn-notes"
+            value={description}
+            onChangeText={setDescription}
+            placeholder="Optional"
+            multiline
+            optional
+          />
+          {refs?.tags.length ? (
+            <Field label="Tags" optional>
+              <ChipRow wrap label="Tags">
+                {refs.tags.map((tag) => (
+                  <Chip
+                    key={tag.id}
+                    label={tag.name}
+                    leading={<ColorDot color={tag.color} />}
+                    selected={tagIds.includes(tag.id)}
+                    onPress={() => toggleTag(tag.id)}
+                  />
+                ))}
+              </ChipRow>
+            </Field>
+          ) : null}
+        </Stack>
       </Card>
       {id ? (
         <Card>
-          <View style={s.actions}>
-            <View style={{ flex: 1 }}>
-              <Button
-                label="Duplicate"
-                secondary
-                icon="copy"
-                disabled={busy}
-                onPress={() => void duplicate()}
-              />
-            </View>
-            <View style={{ flex: 1 }}>
-              <ConfirmAction
-                title="Delete transaction?"
-                description="The account balance will change accordingly. This cannot be undone."
-                label="Delete"
-                danger
-                onConfirm={remove}
-              >
-                {(open) => (
-                  <Button
-                    label="Delete"
-                    danger
-                    disabled={busy}
-                    onPress={open}
-                    testID="txn-delete"
-                  />
-                )}
-              </ConfirmAction>
-            </View>
-          </View>
+          <Stack row gap={2}>
+            <Button
+              label="Duplicate"
+              icon="copy"
+              disabled={busy}
+              onPress={() => void duplicate()}
+              style={{ flex: 1 }}
+            />
+            <ConfirmAction
+              title="Delete transaction?"
+              description="The account balance will change accordingly. This cannot be undone."
+              label="Delete"
+              danger
+              onConfirm={remove}
+            >
+              {(open) => (
+                <Button
+                  label="Delete"
+                  variant="danger"
+                  disabled={busy}
+                  onPress={open}
+                  testID="txn-delete"
+                  style={{ flex: 1 }}
+                />
+              )}
+            </ConfirmAction>
+          </Stack>
         </Card>
       ) : null}
+      <OptionSheet
+        visible={categoryOpen}
+        title="Category"
+        options={categories}
+        value={categoryId}
+        onChange={setCategoryId}
+        onClose={() => setCategoryOpen(false)}
+        allowNone="None"
+        testID="txn-category-sheet"
+      />
     </Screen>
   );
 }
-
-const s = StyleSheet.create({
-  preview: { color: colors.muted, fontSize: 11, marginTop: -4 },
-  tags: { flexDirection: "row", flexWrap: "wrap", gap: 7 },
-  actions: { flexDirection: "row", gap: 8 },
-});

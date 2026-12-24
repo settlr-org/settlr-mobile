@@ -1,19 +1,19 @@
-import AntDesign from "@expo/vector-icons/AntDesign";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
-import { Pressable, StyleSheet, Switch, Text, View } from "react-native";
 import { apiFetch } from "../../src/api";
 import { useSession } from "../../src/session";
-import { colors } from "../../src/theme";
 import {
   Button,
   Card,
-  Field,
   FormActions,
-  Loading,
-  PageTitle,
+  Header,
+  Input,
+  PickerField,
   Screen,
-} from "../../src/ui-legacy";
+  SkeletonRows,
+  Stack,
+  Switch,
+} from "../../src/ui";
 import {
   ACCOUNT_ICONS,
   Account,
@@ -24,7 +24,7 @@ import {
   toMinor,
   walletWrite,
 } from "../../src/wallet";
-import { ChipRow, Label } from "../../src/wallet-ui-legacy";
+import { ColourPicker, IconPicker, OptionSheet } from "../../src/wallet/ui";
 
 export default function AccountEdit() {
   const { id } = useLocalSearchParams<{ id?: string }>();
@@ -39,6 +39,9 @@ export default function AccountEdit() {
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(Boolean(id));
   const [error, setError] = useState("");
+  const [nameError, setNameError] = useState("");
+  const [initialError, setInitialError] = useState("");
+  const [currencyOpen, setCurrencyOpen] = useState(false);
 
   useEffect(() => {
     if (!id) return;
@@ -59,15 +62,17 @@ export default function AccountEdit() {
 
   const save = async () => {
     if (busy) return;
+    setNameError("");
+    setInitialError("");
     if (!name.trim()) {
-      setError("Give the account a name.");
+      setNameError("Give the account a name.");
       return;
     }
     let initial = 0;
     if (!id && initialBalance.trim()) {
       const value = evaluateExpression(initialBalance);
       if (value === null) {
-        setError("Enter the opening balance as a number.");
+        setInitialError("Enter the opening balance as a number.");
         return;
       }
       initial = toMinor(value);
@@ -95,10 +100,22 @@ export default function AccountEdit() {
     }
   };
 
+  const header = (
+    <Header
+      back
+      eyebrow="WALLET"
+      title={id ? "Edit account" : "New account"}
+      description="A bank, cash, card or savings pot."
+    />
+  );
+
   if (loading)
     return (
       <Screen>
-        <Loading />
+        {header}
+        <Card flush>
+          <SkeletonRows count={4} />
+        </Card>
       </Screen>
     );
 
@@ -111,7 +128,8 @@ export default function AccountEdit() {
           primary={
             <Button
               label={busy ? "Saving…" : id ? "Save changes" : "Create account"}
-              disabled={busy}
+              variant="primary"
+              loading={busy}
               onPress={() => void save()}
               testID="account-submit"
             />
@@ -119,141 +137,75 @@ export default function AccountEdit() {
         />
       }
     >
-      <PageTitle
-        back
-        eyebrow="WALLET"
-        title={id ? "Edit account" : "New account"}
-        description="A bank, cash, card or savings pot."
-      />
+      {header}
       <Card>
-        <Field
-          label="Name"
-          testID="account-name"
-          value={name}
-          onChangeText={setName}
-          placeholder="Everyday bank"
-          maxLength={60}
-          autoFocus={!id}
-        />
-        <Label>Currency</Label>
-        <ChipRow
-          options={CURRENCIES.map((c) => ({ value: c, label: c }))}
-          value={currency}
-          onChange={(c) => c && setCurrency(c)}
-          testID="account-currency"
-        />
-        {id ? (
-          <Text style={s.help}>
-            Changing the currency relabels the balance; it does not convert it.
-          </Text>
-        ) : (
-          <Field
-            label={`Opening balance (${currency})`}
-            testID="account-initial"
-            value={initialBalance}
-            onChangeText={setInitialBalance}
-            keyboardType="numbers-and-punctuation"
-            placeholder="0.00"
+        <Stack gap={4}>
+          <Input
+            label="Name"
+            testID="account-name"
+            value={name}
+            onChangeText={(v) => {
+              setName(v);
+              if (nameError) setNameError("");
+            }}
+            placeholder="Everyday bank"
+            maxLength={60}
+            autoFocus={!id}
+            error={nameError}
           />
-        )}
-        <Label>Colour</Label>
-        <View style={s.swatches}>
-          {PALETTE.map((value) => (
-            <Pressable
-              key={value}
-              onPress={() => setColor(value)}
-              accessibilityRole="button"
-              accessibilityLabel={`Colour ${value}`}
-              accessibilityState={{ selected: color === value }}
-              style={[
-                s.swatch,
-                { backgroundColor: value },
-                color === value && s.swatchActive,
-              ]}
-            >
-              {color === value ? (
-                <AntDesign name="check" size={14} color={colors.white} />
-              ) : null}
-            </Pressable>
-          ))}
-        </View>
-        <Label>Icon</Label>
-        <View style={s.swatches}>
-          {ACCOUNT_ICONS.map((value) => (
-            <Pressable
-              key={value}
-              onPress={() => setIcon(value)}
-              accessibilityRole="button"
-              accessibilityLabel={`Icon ${value}`}
-              accessibilityState={{ selected: icon === value }}
-              style={[s.iconChoice, icon === value && s.iconChoiceActive]}
-            >
-              <AntDesign
-                name={value as never}
-                size={18}
-                color={icon === value ? colors.white : colors.ink}
-              />
-            </Pressable>
-          ))}
-        </View>
-        <View style={s.switchRow}>
-          <View style={{ flex: 1 }}>
-            <Text style={s.switchLabel}>Count in total balance</Text>
-            <Text style={s.help}>
-              Turn off for credit cards or savings you keep apart.
-            </Text>
-          </View>
+          <PickerField
+            label="Currency"
+            value={currency}
+            onPress={() => setCurrencyOpen(true)}
+            testID="account-currency"
+            hint={
+              id
+                ? "Changing the currency relabels the balance; it does not convert it."
+                : undefined
+            }
+          />
+          {id ? null : (
+            <Input
+              label={`Opening balance (${currency})`}
+              testID="account-initial"
+              value={initialBalance}
+              onChangeText={(v) => {
+                setInitialBalance(v);
+                if (initialError) setInitialError("");
+              }}
+              keyboardType="numbers-and-punctuation"
+              placeholder="0.00"
+              optional
+              error={initialError}
+            />
+          )}
+          <ColourPicker options={PALETTE} value={color} onChange={setColor} />
+          <IconPicker options={ACCOUNT_ICONS} value={icon} onChange={setIcon} />
           <Switch
+            label="Count in total balance"
+            description="Turn off for credit cards or savings you keep apart."
             value={includeInBalance}
-            onValueChange={setIncludeInBalance}
-            trackColor={{ true: colors.teal, false: colors.line }}
+            onChange={setIncludeInBalance}
             testID="account-include"
           />
-        </View>
-        <View style={s.switchRow}>
-          <View style={{ flex: 1 }}>
-            <Text style={s.switchLabel}>Default account</Text>
-            <Text style={s.help}>Pre-selected when you add a transaction.</Text>
-          </View>
           <Switch
+            label="Default account"
+            description="Pre-selected when you add a transaction."
             value={isDefault}
-            onValueChange={setIsDefault}
-            trackColor={{ true: colors.teal, false: colors.line }}
+            onChange={setIsDefault}
             testID="account-default"
           />
-        </View>
+        </Stack>
       </Card>
+      <OptionSheet
+        visible={currencyOpen}
+        title="Currency"
+        options={CURRENCIES.map((c) => ({ value: c, label: c }))}
+        value={currency}
+        onChange={(c) => c && setCurrency(c)}
+        onClose={() => setCurrencyOpen(false)}
+        testID="account-currency-sheet"
+      />
     </Screen>
   );
 }
-
-const s = StyleSheet.create({
-  help: { color: colors.muted, fontSize: 11, lineHeight: 15 },
-  swatches: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  swatch: {
-    width: 36,
-    height: 36,
-    borderRadius: 12,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  swatchActive: { borderWidth: 2, borderColor: colors.ink },
-  iconChoice: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: colors.line,
-    backgroundColor: colors.paper,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  iconChoiceActive: { backgroundColor: colors.teal, borderColor: colors.teal },
-  switchRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    paddingVertical: 6,
-  },
-  switchLabel: { fontSize: 13, fontWeight: "700", color: colors.ink },
-});

@@ -1,25 +1,29 @@
 import { useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
-import { StyleSheet, Switch, Text, View } from "react-native";
-import { colors } from "../../src/theme";
 import {
   Button,
   Card,
   ErrorNotice,
-  Field,
-  Loading,
-  PageTitle,
+  ErrorState,
+  Header,
+  Input,
   Screen,
-} from "../../src/ui-legacy";
+  Section,
+  SkeletonRows,
+  Stack,
+  Switch,
+  useToast,
+} from "../../src/ui";
 import { WalletSettings, errorText, walletWrite } from "../../src/wallet";
-import { useWalletRefs } from "../../src/wallet-ui-legacy";
+import { useWalletRefs } from "../../src/wallet/data";
 
 export default function WalletSettingsScreen() {
+  const toast = useToast();
   const { refs, error: refsError, reload } = useWalletRefs();
   const [settings, setSettings] = useState<WalletSettings>();
   const [startDay, setStartDay] = useState("1");
   const [error, setError] = useState("");
-  const [saved, setSaved] = useState("");
+  const [startDayError, setStartDayError] = useState("");
   const [busy, setBusy] = useState(false);
 
   useFocusEffect(
@@ -39,7 +43,6 @@ export default function WalletSettingsScreen() {
     const next = { ...settings, ...change };
     setSettings(next);
     setError("");
-    setSaved("");
     try {
       const result = await walletWrite<WalletSettings>(
         "/api/v1/me/settings",
@@ -47,7 +50,7 @@ export default function WalletSettingsScreen() {
         change,
       );
       setSettings({ ...next, ...result });
-      setSaved("Saved.");
+      toast({ message: "Saved." });
     } catch (cause) {
       setError(errorText(cause, "Could not save the setting."));
       setSettings(settings);
@@ -57,129 +60,100 @@ export default function WalletSettingsScreen() {
   const saveStartDay = async () => {
     const day = Number(startDay);
     if (!Number.isInteger(day) || day < 1 || day > 28) {
-      setError("The month can start on day 1 to 28.");
+      setStartDayError("The month can start on day 1 to 28.");
       return;
     }
+    setStartDayError("");
     setBusy(true);
     await patch({ month_start_day: day });
     setBusy(false);
   };
 
   return (
-    <Screen>
-      <PageTitle
+    <Screen
+      onRefresh={async () => {
+        await reload();
+      }}
+    >
+      <Header
         back
         eyebrow="WALLET"
         title="Wallet settings"
         description="How months and amounts are shown."
       />
-      {refsError ? (
+      {refsError && settings ? (
         <ErrorNotice message={refsError} retry={() => void reload()} />
       ) : null}
+      {refsError && !settings ? (
+        <ErrorState message={refsError} retry={() => void reload()} />
+      ) : null}
       {error ? <ErrorNotice message={error} /> : null}
-      {saved ? <Text style={s.saved}>{saved}</Text> : null}
-      {!settings ? <Loading /> : null}
+      {!settings && !refsError ? (
+        <Card flush>
+          <SkeletonRows count={4} />
+        </Card>
+      ) : null}
       {settings ? (
         <>
-          <Card>
-            <Text style={s.section}>Budget month</Text>
-            <Field
-              label="Month starts on day"
-              testID="wallet-start-day"
-              value={startDay}
-              onChangeText={setStartDay}
-              keyboardType="number-pad"
-              maxLength={2}
-            />
-            <Text style={s.help}>
-              Paid on the 25th? Start your month there so budgets line up with
-              your salary.
-            </Text>
-            <Button
-              label={busy ? "Saving…" : "Save"}
-              disabled={busy}
-              onPress={() => void saveStartDay()}
-              testID="wallet-start-day-submit"
-            />
-          </Card>
-          <Card>
-            <Text style={s.section}>Privacy</Text>
-            <Row
-              label="Hide balances"
-              hint="Mask account and total balances until you tap them on the web."
-              value={settings.hide_balance}
-              onChange={(v) => void patch({ hide_balance: v })}
-              testID="wallet-hide-balance"
-            />
-            <Row
-              label="Hide income"
-              hint="Keep income figures off the overview and reports."
-              value={settings.hide_income}
-              onChange={(v) => void patch({ hide_income: v })}
-              testID="wallet-hide-income"
-            />
-          </Card>
-          <Card>
-            <Text style={s.section}>Reports</Text>
-            <Row
-              label="Count transfers as income and spending"
-              hint="Off by default: moving money between your own accounts is not a flow."
-              value={settings.treat_transfers_as_flow}
-              onChange={(v) => void patch({ treat_transfers_as_flow: v })}
-              testID="wallet-transfers-flow"
-            />
-          </Card>
+          <Section title="Budget month">
+            <Card>
+              <Stack gap={3}>
+                <Input
+                  label="Month starts on day"
+                  testID="wallet-start-day"
+                  value={startDay}
+                  onChangeText={(v) => {
+                    setStartDay(v);
+                    if (startDayError) setStartDayError("");
+                  }}
+                  keyboardType="number-pad"
+                  maxLength={2}
+                  error={startDayError}
+                  hint="Paid on the 25th? Start your month there so budgets line up with your salary."
+                />
+                <Button
+                  label={busy ? "Saving…" : "Save"}
+                  variant="primary"
+                  loading={busy}
+                  onPress={() => void saveStartDay()}
+                  testID="wallet-start-day-submit"
+                />
+              </Stack>
+            </Card>
+          </Section>
+          <Section title="Privacy">
+            <Card>
+              <Stack gap={3}>
+                <Switch
+                  label="Hide balances"
+                  description="Mask account and total balances until you tap them on the web."
+                  value={settings.hide_balance}
+                  onChange={(v) => void patch({ hide_balance: v })}
+                  testID="wallet-hide-balance"
+                />
+                <Switch
+                  label="Hide income"
+                  description="Keep income figures off the overview and reports."
+                  value={settings.hide_income}
+                  onChange={(v) => void patch({ hide_income: v })}
+                  testID="wallet-hide-income"
+                />
+              </Stack>
+            </Card>
+          </Section>
+          <Section title="Reports">
+            <Card>
+              <Switch
+                label="Count transfers as income and spending"
+                description="Off by default: moving money between your own accounts is not a flow."
+                value={settings.treat_transfers_as_flow}
+                onChange={(v) => void patch({ treat_transfers_as_flow: v })}
+                testID="wallet-transfers-flow"
+              />
+            </Card>
+          </Section>
         </>
       ) : null}
     </Screen>
   );
 }
-
-function Row({
-  label,
-  hint,
-  value,
-  onChange,
-  testID,
-}: {
-  label: string;
-  hint: string;
-  value: boolean;
-  onChange: (value: boolean) => void;
-  testID?: string;
-}) {
-  return (
-    <View style={s.row}>
-      <View style={{ flex: 1 }}>
-        <Text style={s.label}>{label}</Text>
-        <Text style={s.help}>{hint}</Text>
-      </View>
-      <Switch
-        value={value}
-        onValueChange={onChange}
-        trackColor={{ true: colors.teal, false: colors.line }}
-        testID={testID}
-      />
-    </View>
-  );
-}
-
-const s = StyleSheet.create({
-  section: { fontSize: 15, fontWeight: "800", color: colors.ink },
-  help: { color: colors.muted, fontSize: 11, lineHeight: 15 },
-  saved: {
-    color: colors.teal,
-    fontSize: 12,
-    fontWeight: "700",
-    backgroundColor: colors.unread,
-    padding: 10,
-    borderRadius: 10,
-  },
-  row: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    paddingVertical: 6,
-  },
-  label: { fontSize: 13, fontWeight: "700", color: colors.ink },
-});

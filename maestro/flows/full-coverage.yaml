@@ -87,16 +87,14 @@ appId: com.settlr.app
     visible: "Home"
     timeout: 5000
 - takeScreenshot: 12b-home-after-expense-back
-- tapOn: "View groups"
+- tapOn:
+    id: "home-see-groups"
 - extendedWaitUntil:
     visible: "Your groups"
     timeout: 10000
 - takeScreenshot: 13-home-view-groups
-- tapOn: "Home"
-- extendedWaitUntil:
-    visible: "Home"
-    timeout: 5000
-- tapOn: "New group"
+- tapOn:
+    id: "groups-create"
 - extendedWaitUntil:
     visible: "New group"
     timeout: 5000

@@ -1,19 +1,20 @@
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
-import AntDesign from "@expo/vector-icons/AntDesign";
 import { apiFetch } from "../../src/api";
 import { useSession } from "../../src/session";
-import { colors } from "../../src/theme";
 import {
+  AmountInput,
   Button,
   Card,
-  Field,
   FormActions,
-  Loading,
-  PageTitle,
+  Header,
+  Input,
+  PickerField,
   Screen,
-} from "../../src/ui-legacy";
+  Segmented,
+  SkeletonRows,
+  Stack,
+} from "../../src/ui";
 import {
   CURRENCIES,
   Loan,
@@ -27,7 +28,10 @@ import {
   parseAmount,
   walletWrite,
 } from "../../src/wallet";
-import { ChipRow, Label, Segment, useWalletRefs } from "../../src/wallet-ui-legacy";
+import { useWalletRefs } from "../../src/wallet/data";
+import { ColourPicker, OptionSheet } from "../../src/wallet/ui";
+
+type Errors = { name?: string; amount?: string; date?: string };
 
 export default function LoanEdit() {
   const { id } = useLocalSearchParams<{ id?: string }>();
@@ -44,6 +48,8 @@ export default function LoanEdit() {
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(Boolean(id));
   const [error, setError] = useState("");
+  const [fieldErrors, setFieldErrors] = useState<Errors>({});
+  const [chooser, setChooser] = useState<"currency" | "account" | null>(null);
 
   useEffect(() => {
     if (!id) return;
@@ -64,17 +70,18 @@ export default function LoanEdit() {
 
   const save = async () => {
     if (busy) return;
+    setFieldErrors({});
     const minor = parseAmount(amount);
     if (!name.trim()) {
-      setError("Who is this loan with? Give it a name.");
+      setFieldErrors({ name: "Who is this loan with? Give it a name." });
       return;
     }
     if (!minor) {
-      setError("Enter an amount greater than zero.");
+      setFieldErrors({ amount: "Enter an amount greater than zero." });
       return;
     }
     if (!isDateInput(date)) {
-      setError("Enter the date as YYYY-MM-DD.");
+      setFieldErrors({ date: "Enter the date as YYYY-MM-DD." });
       return;
     }
     setBusy(true);
@@ -102,14 +109,27 @@ export default function LoanEdit() {
     }
   };
 
+  const header = (
+    <Header
+      back
+      eyebrow="WALLET"
+      title={id ? "Edit loan" : "New loan"}
+      description="For money lent to or borrowed from anyone. Money shared with friends lives under Friends."
+    />
+  );
+
   if (loading)
     return (
       <Screen>
-        <Loading />
+        {header}
+        <Card flush>
+          <SkeletonRows count={4} />
+        </Card>
       </Screen>
     );
 
   const accounts = (refs?.accounts ?? []).filter((a) => !a.archived);
+  const account = accounts.find((a) => a.id === accountId);
 
   return (
     <Screen
@@ -120,7 +140,8 @@ export default function LoanEdit() {
           primary={
             <Button
               label={busy ? "Saving…" : id ? "Save changes" : "Create loan"}
-              disabled={busy}
+              variant="primary"
+              loading={busy}
               onPress={() => void save()}
               testID="loan-submit"
             />
@@ -128,114 +149,111 @@ export default function LoanEdit() {
         />
       }
     >
-      <PageTitle
-        back
-        eyebrow="WALLET"
-        title={id ? "Edit loan" : "New loan"}
-        description="For money lent to or borrowed from anyone. Money shared with friends lives under Friends."
-      />
+      {header}
       <Card>
-        <Segment
-          options={[
-            { value: "LEND", label: "I lent money" },
-            { value: "BORROW", label: "I borrowed money" },
-          ]}
-          value={type}
-          onChange={setType}
-          testID="loan-type"
-        />
-        <Field
-          label="Name"
-          testID="loan-name"
-          value={name}
-          onChangeText={setName}
-          placeholder={type === "LEND" ? "Loan to Bikash" : "Loan from Mum"}
-          maxLength={80}
-          autoFocus={!id}
-        />
-        <Field
-          label={`Amount (${currency})`}
-          testID="loan-amount"
-          value={amount}
-          onChangeText={setAmount}
-          keyboardType="decimal-pad"
-          placeholder="0.00"
-        />
-        <Label>Currency</Label>
-        <ChipRow
-          options={CURRENCIES.map((c) => ({ value: c, label: c }))}
-          value={currency}
-          onChange={(c) => c && setCurrency(c)}
-        />
-        <Field
-          label="Date"
-          value={date}
-          onChangeText={setDate}
-          placeholder="YYYY-MM-DD"
-          autoCapitalize="none"
-        />
-        {!id && accounts.length ? (
-          <>
-            <Label>Book the money to an account</Label>
-            <Text style={s.help}>
-              {type === "LEND"
-                ? "The amount leaves this account."
-                : "The amount arrives in this account."}
-            </Text>
-            <ChipRow
-              options={accounts.map((a) => ({
-                value: a.id,
-                label: a.name,
-                color: a.color,
-              }))}
-              value={accountId}
-              onChange={setAccountId}
-              allowNone="Not tracked"
+        <Stack gap={4}>
+          <AmountInput
+            label="Amount"
+            currency={currency}
+            testID="loan-amount"
+            value={amount}
+            onChangeText={setAmount}
+            autoFocus={!id}
+            error={fieldErrors.amount}
+          />
+          <Segmented
+            options={[
+              {
+                value: "LEND",
+                label: "I lent money",
+                testID: "loan-type-lend",
+              },
+              {
+                value: "BORROW",
+                label: "I borrowed money",
+                testID: "loan-type-borrow",
+              },
+            ]}
+            value={type}
+            onChange={setType}
+            label="Type"
+            testID="loan-type"
+          />
+          <Input
+            label="Name"
+            testID="loan-name"
+            value={name}
+            onChangeText={setName}
+            placeholder={type === "LEND" ? "Loan to Bikash" : "Loan from Mum"}
+            maxLength={80}
+            error={fieldErrors.name}
+          />
+          <PickerField
+            label="Currency"
+            value={currency}
+            onPress={() => setChooser("currency")}
+            testID="loan-currency"
+          />
+          <Input
+            label="Date"
+            testID="loan-date"
+            value={date}
+            onChangeText={setDate}
+            placeholder="YYYY-MM-DD"
+            autoCapitalize="none"
+            error={fieldErrors.date}
+          />
+          {!id && accounts.length ? (
+            <PickerField
+              label="Book the money to an account"
+              value={account?.name}
+              placeholder="Not tracked"
+              optional
+              hint={
+                type === "LEND"
+                  ? "The amount leaves this account."
+                  : "The amount arrives in this account."
+              }
+              onPress={() => setChooser("account")}
+              testID="loan-account"
             />
-          </>
-        ) : null}
-        <Label>Colour</Label>
-        <View style={s.swatches}>
-          {PALETTE.map((value) => (
-            <Pressable
-              key={value}
-              onPress={() => setColor(value)}
-              accessibilityRole="button"
-              accessibilityLabel={`Colour ${value}`}
-              accessibilityState={{ selected: color === value }}
-              style={[
-                s.swatch,
-                { backgroundColor: value },
-                color === value && s.swatchActive,
-              ]}
-            >
-              {color === value ? (
-                <AntDesign name="check" size={14} color={colors.white} />
-              ) : null}
-            </Pressable>
-          ))}
-        </View>
-        <Field
-          label="Note"
-          value={note}
-          onChangeText={setNote}
-          placeholder="Optional"
-          multiline
-        />
+          ) : null}
+          <ColourPicker options={PALETTE} value={color} onChange={setColor} />
+          <Input
+            label="Note"
+            testID="loan-note"
+            value={note}
+            onChangeText={setNote}
+            placeholder="Optional"
+            multiline
+            optional
+          />
+        </Stack>
       </Card>
+      <OptionSheet
+        visible={chooser === "currency"}
+        title="Currency"
+        options={CURRENCIES.map((c) => ({ value: c, label: c }))}
+        value={currency}
+        onChange={(c) => c && setCurrency(c)}
+        onClose={() => setChooser(null)}
+        testID="loan-currency-sheet"
+      />
+      <OptionSheet
+        visible={chooser === "account"}
+        title="Book to account"
+        options={accounts.map((a) => ({
+          value: a.id,
+          label: a.name,
+          meta: a.currency,
+          color: a.color,
+        }))}
+        value={accountId}
+        onChange={setAccountId}
+        onClose={() => setChooser(null)}
+        allowNone="Not tracked"
+        testID="loan-account-sheet"
+      />
     </Screen>
   );
 }
-
-const s = StyleSheet.create({
-  help: { color: colors.muted, fontSize: 11, lineHeight: 15 },
-  swatches: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  swatch: {
-    width: 36,
-    height: 36,
-    borderRadius: 12,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  swatchActive: { borderWidth: 2, borderColor: colors.ink },
-});

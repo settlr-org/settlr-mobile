@@ -1,24 +1,60 @@
-import AntDesign from "@expo/vector-icons/AntDesign";
 import { router, useLocalSearchParams } from "expo-router";
-import { useRef, useState, type ComponentRef } from "react";
-import {
-  KeyboardAvoidingView,
-  Image,
-  Platform,
-  Pressable,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
-import { useSession } from "../src/session";
+import { useRef, useState, type ComponentRef, type RefObject } from "react";
+import { Image, ScrollView, Text, View, type TextInput } from "react-native";
 import { GoogleSignIn, googleOAuthEnabled } from "../src/GoogleSignIn";
 import { getPendingInvite } from "../src/pendingInvite";
-import { colors, shadow, type } from "../src/theme";
+import { useSession } from "../src/session";
+import {
+  Button,
+  Card,
+  Divider,
+  ErrorNotice,
+  Input,
+  LinkText,
+  Screen,
+  Stack,
+  createStyles,
+  radius,
+  space,
+  type,
+} from "../src/ui";
+
+const useStyles = createStyles((c) => ({
+  center: {
+    flexGrow: 1,
+    justifyContent: "center",
+    paddingVertical: space[5],
+    gap: space[5],
+  },
+  logo: {
+    width: 56,
+    height: 56,
+    alignSelf: "center",
+    borderRadius: radius.md,
+  },
+  brand: { ...type.display, color: c.ink, textAlign: "center" },
+  tagline: { ...type.meta, color: c.muted, textAlign: "center" },
+  eyebrow: {
+    ...type.caption,
+    color: c.muted,
+    textTransform: "uppercase",
+  },
+  title: { ...type.title, color: c.ink },
+  text: { ...type.meta, color: c.muted },
+  orRow: { flexDirection: "row", alignItems: "center", gap: space[2] },
+  orLine: { flex: 1 },
+  orText: { ...type.caption, color: c.muted, letterSpacing: 0 },
+}));
+
+type FieldRef = RefObject<ComponentRef<typeof TextInput> | null>;
+// Input spreads every TextInput prop onto the field and React 19 passes ref as
+// a prop, but TextInputProps does not declare ref: hand it over untyped so
+// "next" on the keyboard moves focus along the form.
+const focusable = (ref: FieldRef) => ({ ref }) as object;
 
 export default function Login() {
   const { next } = useLocalSearchParams<{ next?: string }>();
+  const s = useStyles();
   const emailInput = useRef<ComponentRef<typeof TextInput>>(null);
   const passwordInput = useRef<ComponentRef<typeof TextInput>>(null);
   const { signIn, signInWithGoogle } = useSession();
@@ -26,7 +62,11 @@ export default function Login() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [passwordVisible, setPasswordVisible] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState<{
+    name?: string;
+    email?: string;
+    password?: string;
+  }>({});
   const [error, setError] = useState("");
   const [verificationEmail, setVerificationEmail] = useState("");
   const [busy, setBusy] = useState(false);
@@ -44,17 +84,18 @@ export default function Login() {
     if (busy) return;
     const e = email.trim();
     if (!e || !e.includes("@")) {
-      setError("Enter a valid email address.");
+      setFieldErrors({ email: "Enter a valid email address." });
       return;
     }
     if (!password || password.length < 8) {
-      setError("Password must be at least 8 characters.");
+      setFieldErrors({ password: "Password must be at least 8 characters." });
       return;
     }
     if (mode === "register" && !name.trim()) {
-      setError("Enter your name.");
+      setFieldErrors({ name: "Enter your name." });
       return;
     }
+    setFieldErrors({});
     setBusy(true);
     setError("");
     try {
@@ -90,245 +131,155 @@ export default function Login() {
       setBusy(false);
     }
   };
+  const switchMode = () => {
+    setMode(mode === "login" ? "register" : "login");
+    setFieldErrors({});
+    setError("");
+  };
   return (
-    <SafeAreaView style={s.safe}>
-      <KeyboardAvoidingView
-        behavior={Platform.OS === "ios" ? "padding" : "height"}
-        style={s.center}
+    <Screen scroll={false}>
+      <ScrollView
+        contentContainerStyle={s.center}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+        showsVerticalScrollIndicator={false}
       >
-        <Image
-          source={require("../assets/icon.png")}
-          style={s.logo}
-          accessibilityLabel="Settlr"
-        />
-        <Text style={s.brand}>Settlr</Text>
-        <Text style={s.tagline}>Shared money, made clear.</Text>
-        <View style={s.card}>
-          <Text style={s.eyebrow}>WELCOME</Text>
-          <Text style={s.title}>
-            {verificationEmail
-              ? "Verify your email"
-              : mode === "login"
-                ? "Good to see you"
-                : "Create your account"}
+        <View>
+          <Image
+            source={require("../assets/icon.png")}
+            style={s.logo}
+            accessibilityLabel="Settlr"
+          />
+          <Text style={s.brand} accessibilityRole="header">
+            Settlr
           </Text>
-          {verificationEmail ? (
-            <>
-              <Text style={s.verifyText}>
-                We sent a verification link to {verificationEmail}. Open it,
-                then return here to sign in.
+          <Text style={s.tagline}>Shared money, made clear.</Text>
+        </View>
+        <Card hero>
+          <Stack gap={4}>
+            <View>
+              <Text style={s.eyebrow}>Welcome</Text>
+              <Text style={s.title} accessibilityRole="header">
+                {verificationEmail
+                  ? "Verify your email"
+                  : mode === "login"
+                    ? "Good to see you"
+                    : "Create your account"}
               </Text>
-              <Pressable
-                testID="auth-back-to-login"
-                onPress={() => {
-                  setVerificationEmail("");
-                  setMode("login");
-                  setPassword("");
-                }}
-              >
-                <Text style={s.switch}>Back to login</Text>
-              </Pressable>
-            </>
-          ) : (
-            <>
-              <GoogleSignIn
-                busy={busy}
-                onToken={(token) => void googleSignIn(token)}
-                onError={setError}
-              />
-              {googleOAuthEnabled ? (
-                <View style={s.divider}>
-                  <View style={s.dividerLine} />
-                  <Text style={s.dividerText}>or continue with email</Text>
-                  <View style={s.dividerLine} />
-                </View>
-              ) : null}
-              {mode === "register" && (
-                <TextInput
-                  testID="register-name"
-                  value={name}
-                  onChangeText={setName}
-                  placeholder="Your name"
-                  placeholderTextColor={colors.muted}
-                  style={s.input}
-                  autoCapitalize="words"
-                  returnKeyType="next"
-                  onSubmitEditing={() => emailInput.current?.focus()}
+            </View>
+            {verificationEmail ? (
+              <>
+                <Text style={s.text}>
+                  We sent a verification link to {verificationEmail}. Open it,
+                  then return here to sign in.
+                </Text>
+                <Stack align="center">
+                  <LinkText
+                    testID="auth-back-to-login"
+                    label="Back to login"
+                    onPress={() => {
+                      setVerificationEmail("");
+                      setMode("login");
+                      setPassword("");
+                    }}
+                  />
+                </Stack>
+              </>
+            ) : (
+              <>
+                <GoogleSignIn
+                  busy={busy}
+                  onToken={(token) => void googleSignIn(token)}
+                  onError={setError}
                 />
-              )}
-              <TextInput
-                testID="auth-email"
-                value={email}
-                onChangeText={setEmail}
-                placeholder="Email address"
-                placeholderTextColor={colors.muted}
-                style={s.input}
-                autoCapitalize="none"
-                keyboardType="email-address"
-                returnKeyType="next"
-                onSubmitEditing={() => passwordInput.current?.focus()}
-                ref={emailInput}
-              />
-              <View style={s.passwordField}>
-                <TextInput
+                {googleOAuthEnabled ? (
+                  <View style={s.orRow}>
+                    <View style={s.orLine}>
+                      <Divider />
+                    </View>
+                    <Text style={s.orText}>or continue with email</Text>
+                    <View style={s.orLine}>
+                      <Divider />
+                    </View>
+                  </View>
+                ) : null}
+                {mode === "register" ? (
+                  <Input
+                    testID="register-name"
+                    label="Your name"
+                    value={name}
+                    onChangeText={setName}
+                    placeholder="Your name"
+                    autoCapitalize="words"
+                    autoComplete="name"
+                    returnKeyType="next"
+                    error={fieldErrors.name}
+                    onSubmitEditing={() => emailInput.current?.focus()}
+                  />
+                ) : null}
+                <Input
+                  testID="auth-email"
+                  {...focusable(emailInput)}
+                  label="Email address"
+                  value={email}
+                  onChangeText={setEmail}
+                  placeholder="you@example.com"
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  autoComplete="email"
+                  keyboardType="email-address"
+                  returnKeyType="next"
+                  error={fieldErrors.email}
+                  onSubmitEditing={() => passwordInput.current?.focus()}
+                />
+                <Input
                   testID="auth-password"
+                  {...focusable(passwordInput)}
+                  label="Password"
                   value={password}
                   onChangeText={setPassword}
-                  placeholder="Password"
-                  placeholderTextColor={colors.muted}
-                  style={[s.input, s.passwordInput]}
-                  secureTextEntry={!passwordVisible}
-                  returnKeyType="done"
-                  onSubmitEditing={() => void submit()}
-                  ref={passwordInput}
-                />
-                <Pressable
-                  testID="auth-password-visibility-toggle"
-                  accessibilityRole="button"
-                  accessibilityLabel={
-                    passwordVisible ? "Hide password" : "Show password"
+                  placeholder="At least 8 characters"
+                  secureTextEntry
+                  autoComplete={
+                    mode === "login" ? "current-password" : "new-password"
                   }
-                  accessibilityState={{ selected: passwordVisible }}
-                  hitSlop={8}
-                  style={s.passwordToggle}
-                  onPress={() => setPasswordVisible((visible) => !visible)}
-                >
-                  <AntDesign
-                    name={passwordVisible ? "eye-invisible" : "eye"}
-                    size={19}
-                    color={colors.muted}
+                  returnKeyType="done"
+                  error={fieldErrors.password}
+                  onSubmitEditing={() => void submit()}
+                />
+                {error ? <ErrorNotice message={error} /> : null}
+                <Button
+                  testID="auth-submit"
+                  label={mode === "login" ? "Sign in" : "Create account"}
+                  variant="primary"
+                  size="lg"
+                  full
+                  loading={busy}
+                  onPress={() => void submit()}
+                />
+                <Stack gap={3} align="center">
+                  <LinkText
+                    testID="auth-mode-switch"
+                    label={
+                      mode === "login"
+                        ? "New to Settlr? Create an account"
+                        : "Already registered? Sign in"
+                    }
+                    onPress={switchMode}
                   />
-                </Pressable>
-              </View>
-              {error ? <Text style={s.error}>{error}</Text> : null}
-              <Pressable
-                testID="auth-submit"
-                style={({ pressed }) => [
-                  s.button,
-                  pressed && !busy && { opacity: 0.88 },
-                  busy && { opacity: 0.6 },
-                ]}
-                onPress={submit}
-                disabled={busy}
-                accessibilityRole="button"
-                accessibilityState={{ disabled: busy }}
-              >
-                <Text style={s.buttonText}>
-                  {busy
-                    ? "Please wait…"
-                    : mode === "login"
-                      ? "Sign in"
-                      : "Create account"}
-                </Text>
-              </Pressable>
-              <Pressable
-                testID="auth-mode-switch"
-                onPress={() => setMode(mode === "login" ? "register" : "login")}
-              >
-                <Text style={s.switch}>
-                  {mode === "login"
-                    ? "New to Settlr? Create an account"
-                    : "Already registered? Sign in"}
-                </Text>
-              </Pressable>
-              {mode === "login" ? (
-                <Pressable onPress={() => router.push("/forgot-password")}>
-                  <Text style={s.switch}>Forgot your password?</Text>
-                </Pressable>
-              ) : null}
-            </>
-          )}
-        </View>
-      </KeyboardAvoidingView>
-    </SafeAreaView>
+                  {mode === "login" ? (
+                    <LinkText
+                      testID="auth-forgot-password"
+                      label="Forgot your password?"
+                      onPress={() => router.push("/forgot-password")}
+                    />
+                  ) : null}
+                </Stack>
+              </>
+            )}
+          </Stack>
+        </Card>
+      </ScrollView>
+    </Screen>
   );
 }
-const s = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: colors.cream },
-  center: { flex: 1, justifyContent: "center", padding: 24 },
-  logo: {
-    width: 52,
-    height: 52,
-    alignSelf: "center",
-    borderRadius: 17,
-  },
-  brand: {
-    fontFamily: type.title,
-    fontSize: 36,
-    color: colors.ink,
-    textAlign: "center",
-    marginTop: 10,
-  },
-  tagline: {
-    color: colors.muted,
-    textAlign: "center",
-    fontSize: 12,
-    marginBottom: 28,
-  },
-  card: {
-    backgroundColor: colors.paper,
-    borderRadius: 24,
-    padding: 22,
-    borderWidth: 1,
-    borderColor: colors.line,
-    ...shadow,
-  },
-  eyebrow: {
-    fontSize: 9,
-    letterSpacing: 2,
-    color: colors.teal,
-    fontWeight: "800",
-  },
-  title: {
-    fontFamily: type.title,
-    fontSize: 28,
-    color: colors.ink,
-    marginTop: 5,
-    marginBottom: 19,
-  },
-  input: {
-    backgroundColor: colors.cream,
-    borderWidth: 1,
-    borderColor: colors.line,
-    borderRadius: 13,
-    padding: 15,
-    color: colors.ink,
-    marginBottom: 11,
-  },
-  passwordField: { position: "relative", marginBottom: 11 },
-  passwordInput: { marginBottom: 0, paddingRight: 50 },
-  passwordToggle: {
-    position: "absolute",
-    right: 0,
-    top: 0,
-    width: 50,
-    height: "100%",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  divider: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    marginBottom: 12,
-  },
-  dividerLine: { flex: 1, height: 1, backgroundColor: colors.line },
-  dividerText: { fontSize: 10, color: colors.muted },
-  button: {
-    backgroundColor: colors.teal,
-    borderRadius: 13,
-    padding: 16,
-    alignItems: "center",
-    marginTop: 3,
-  },
-  buttonText: { color: colors.white, fontWeight: "800" },
-  switch: {
-    color: colors.teal,
-    fontSize: 11,
-    fontWeight: "700",
-    textAlign: "center",
-    marginTop: 18,
-  },
-  error: { color: colors.coral, fontSize: 11, marginBottom: 8 },
-  verifyText: { color: colors.muted, fontSize: 13, lineHeight: 20 },
-});

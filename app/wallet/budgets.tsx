@@ -1,59 +1,55 @@
 import { router, useFocusEffect } from "expo-router";
-import { useCallback, useMemo, useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { useCallback, useMemo } from "react";
 import { apiFetch } from "../../src/api";
-import { colors } from "../../src/theme";
+import { useScreenData } from "../../src/screenData";
 import {
+  Amount,
+  Badge,
   Button,
   Card,
-  Empty,
+  EmptyState,
   ErrorNotice,
-  Loading,
-  PageTitle,
+  ErrorState,
+  Header,
   Screen,
-} from "../../src/ui-legacy";
+  SkeletonRows,
+  Stack,
+  Stat,
+} from "../../src/ui";
 import {
-  Budget,
   BudgetList,
   errorText,
   formatMoney,
   periodParams,
 } from "../../src/wallet";
-import {
-  PeriodBar,
-  Progress,
-  Stat,
-  usePeriod,
-  useWalletRefs,
-} from "../../src/wallet-ui-legacy";
+import { usePeriod, useWalletRefs } from "../../src/wallet/data";
+import { PeriodBar, ProgressRow } from "../../src/wallet/ui";
 
 export default function Budgets() {
   const { refs, error: refsError, reload } = useWalletRefs();
   const { period, previous, next } = usePeriod(
     refs?.settings.month_start_day ?? 1,
   );
-  const [list, setList] = useState<BudgetList>();
-  const [error, setError] = useState("");
-
-  const load = useCallback(async () => {
-    setError("");
-    try {
+  const {
+    data: list,
+    loading,
+    error,
+    reload: load,
+  } = useScreenData(
+    () => {
       const { from, to } = periodParams(period);
-      setList(
-        await apiFetch<BudgetList>(
-          `/api/v1/budgets?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`,
-        ),
+      return apiFetch<BudgetList>(
+        `/api/v1/budgets?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`,
       );
-    } catch (cause) {
-      setError(errorText(cause, "Could not load budgets."));
-    }
-  }, [period]);
+    },
+    [period],
+    "Could not load budgets.",
+  );
 
   useFocusEffect(
     useCallback(() => {
       void reload();
-      void load();
-    }, [reload, load]),
+    }, [reload]),
   );
 
   const categories = useMemo(
@@ -64,8 +60,8 @@ export default function Budgets() {
   const overBy = over.reduce((sum, b) => sum + (b.spent - b.amount), 0);
 
   return (
-    <Screen>
-      <PageTitle
+    <Screen onRefresh={() => Promise.all([reload(), load()]).then(() => {})}>
+      <Header
         back
         eyebrow="WALLET"
         title="Budgets"
@@ -74,6 +70,8 @@ export default function Budgets() {
           <Button
             label="New"
             icon="plus"
+            size="sm"
+            variant="primary"
             onPress={() => router.push("/wallet/budget-edit")}
             testID="budget-new"
           />
@@ -82,110 +80,104 @@ export default function Budgets() {
       {refsError ? (
         <ErrorNotice message={refsError} retry={() => void reload()} />
       ) : null}
-      {error ? <ErrorNotice message={error} retry={() => void load()} /> : null}
+      {error && list ? (
+        <ErrorNotice message={error} retry={() => void load()} />
+      ) : null}
       <PeriodBar period={period} onPrevious={previous} onNext={next} />
       {list ? (
-        <View style={s.stats}>
-          <Stat
-            label="Budgeted"
-            value={formatMoney(list.total_amount, list.currency)}
-          />
-          <Stat
-            label="Spent"
-            value={formatMoney(list.total_spent, list.currency)}
-            tone={over.length ? "coral" : "ink"}
-            hint={
-              over.length
-                ? `${over.length} of ${list.data.length} over · ${formatMoney(overBy, list.currency)} over`
-                : list.data.length
-                  ? `${formatMoney(list.total_remaining, list.currency)} left`
-                  : undefined
-            }
-          />
-        </View>
+        <Card>
+          <Stack row gap={4}>
+            <Stat
+              label="Budgeted"
+              style={{ flex: 1 }}
+              value={
+                <Amount
+                  minor={list.total_amount}
+                  currency={list.currency}
+                  size="title"
+                />
+              }
+            />
+            <Stat
+              label="Spent"
+              style={{ flex: 1 }}
+              value={
+                <Amount
+                  minor={list.total_spent}
+                  currency={list.currency}
+                  size="title"
+                  tone={over.length ? "out" : "neutral"}
+                />
+              }
+              hint={
+                over.length
+                  ? `${over.length} of ${list.data.length} over · ${formatMoney(overBy, list.currency)} over`
+                  : list.data.length
+                    ? `${formatMoney(list.total_remaining, list.currency)} left`
+                    : undefined
+              }
+            />
+          </Stack>
+        </Card>
       ) : null}
-      <Card>
-        {!list && !error ? <Loading /> : null}
-        {list && !list.data.length ? (
-          <Empty
-            icon="pie-chart"
-            title="No budgets yet"
-            text="Set a monthly limit for groceries, eating out or anything else."
-          />
-        ) : null}
-        {list?.data.map((budget) => (
-          <BudgetRow
-            key={budget.id}
-            budget={budget}
-            categoryNames={budget.category_ids
+      {error && !list ? (
+        <ErrorState message={error} retry={() => void load()} />
+      ) : (
+        <Card flush>
+          {loading ? <SkeletonRows count={3} /> : null}
+          {list && !list.data.length ? (
+            <EmptyState
+              icon="pie-chart"
+              title="No budgets yet"
+              text="Set a monthly limit for groceries, eating out or anything else."
+              action={
+                <Button
+                  label="New budget"
+                  variant="primary"
+                  onPress={() => router.push("/wallet/budget-edit")}
+                />
+              }
+            />
+          ) : null}
+          {list?.data.map((budget, i) => {
+            const isOver = budget.spent > budget.amount;
+            const names = budget.category_ids
               .map((id) => categories[id]?.name)
               .filter(Boolean)
-              .join(", ")}
-            onPress={() => router.push(`/wallet/budget-edit?id=${budget.id}`)}
-          />
-        ))}
-      </Card>
+              .join(", ");
+            return (
+              <ProgressRow
+                key={budget.id}
+                title={budget.name}
+                meta={names || "All categories"}
+                trailing={
+                  <Stack gap={1} align="flex-end">
+                    <Amount
+                      minor={
+                        isOver ? budget.spent - budget.amount : budget.remaining
+                      }
+                      currency={budget.currency}
+                      tone={isOver ? "out" : "neutral"}
+                    />
+                    <Badge tone={isOver ? "negative" : "neutral"}>
+                      {isOver ? "Over" : "Left"}
+                    </Badge>
+                  </Stack>
+                }
+                value={budget.spent}
+                max={budget.amount}
+                foot={`${formatMoney(budget.spent, budget.currency)} of ${formatMoney(budget.amount, budget.currency)} · ${Math.round(budget.percent)}%`}
+                onPress={() =>
+                  router.push(`/wallet/budget-edit?id=${budget.id}`)
+                }
+                accessibilityLabel={`${budget.name}, ${budget.percent}% used`}
+                testID={`budget-${budget.id}`}
+                last={i === list.data.length - 1}
+              />
+            );
+          })}
+        </Card>
+      )}
     </Screen>
   );
 }
-
-function BudgetRow({
-  budget,
-  categoryNames,
-  onPress,
-}: {
-  budget: Budget;
-  categoryNames: string;
-  onPress: () => void;
-}) {
-  const over = budget.spent > budget.amount;
-  const near = !over && budget.percent >= 80;
-  return (
-    <Pressable
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel={`${budget.name}, ${budget.percent}% used`}
-      style={s.row}
-      testID={`budget-${budget.id}`}
-    >
-      <View style={s.rowHead}>
-        <View style={{ flex: 1, minWidth: 0 }}>
-          <Text style={s.title} numberOfLines={1}>
-            {budget.name}
-          </Text>
-          <Text style={s.meta} numberOfLines={1}>
-            {categoryNames || "All categories"}
-          </Text>
-        </View>
-        <Text style={[s.amount, over && { color: colors.coral }]}>
-          {over
-            ? `${formatMoney(budget.spent - budget.amount, budget.currency)} over`
-            : `${formatMoney(budget.remaining, budget.currency)} left`}
-        </Text>
-      </View>
-      <Progress
-        percent={budget.percent}
-        tone={over ? "coral" : near ? "gold" : "teal"}
-      />
-      <Text style={s.meta}>
-        {formatMoney(budget.spent, budget.currency)} of{" "}
-        {formatMoney(budget.amount, budget.currency)} ·{" "}
-        {Math.round(budget.percent)}%
-      </Text>
-    </Pressable>
-  );
-}
-
-const s = StyleSheet.create({
-  stats: { flexDirection: "row", gap: 8 },
-  row: {
-    gap: 6,
-    paddingVertical: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.line,
-  },
-  rowHead: { flexDirection: "row", alignItems: "center", gap: 10 },
-  title: { fontSize: 13, fontWeight: "700", color: colors.ink },
-  meta: { fontSize: 11, color: colors.muted },
-  amount: { fontSize: 12, fontWeight: "800", color: colors.ink },
-});
