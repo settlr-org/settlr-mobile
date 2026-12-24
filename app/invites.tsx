@@ -1,6 +1,7 @@
 import AntDesign from "@expo/vector-icons/AntDesign";
-import { router, useFocusEffect } from "expo-router";
-import { useCallback, useState } from "react";
+import { useScreenData } from "../src/screenData";
+import { router } from "expo-router";
+import { useState } from "react";
 import {
   ActivityIndicator,
   Pressable,
@@ -25,42 +26,45 @@ type Invite = {
 };
 
 export default function Invites() {
-  const [groups, setGroups] = useState<Group[]>([]);
-  const [friends, setFriends] = useState<Friend[]>([]);
-  const [received, setReceived] = useState<Invite[]>([]);
-  const [groupId, setGroupId] = useState("");
-  const [friendId, setFriendId] = useState("");
+  const [chosenGroup, chooseGroup] = useState("");
+  const [chosenFriend, chooseFriend] = useState("");
   const [sent, setSent] = useState("");
   const [error, setError] = useState("");
-  const [loading, setLoading] = useState(true);
-
-  const load = useCallback(async () => {
-    try {
+  const {
+    data,
+    loading,
+    error: loadError,
+    reload: load,
+  } = useScreenData(
+    async () => {
       const [g, f, i] = await Promise.all([
         apiFetch<{ data: Group[] }>("/api/v1/groups"),
         apiFetch<{ data: Friend[] }>("/api/v1/friends"),
         apiFetch<{ data: Invite[] }>("/api/v1/invites"),
       ]);
-      setGroups(g.data);
-      setFriends(f.data);
-      setReceived(i.data);
-      if (!groupId) setGroupId(g.data[0]?.id || "");
-      if (!friendId) setFriendId(f.data[0]?.user_id || "");
-      setError("");
-    } catch (cause) {
-      setError(
-        cause instanceof Error ? cause.message : "Could not load invitations.",
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, [groupId, friendId]);
-
-  useFocusEffect(
-    useCallback(() => {
-      void load();
-    }, [load]),
+      return { groups: g.data, friends: f.data, invites: i.data };
+    },
+    [],
+    "Could not load invitations.",
   );
+  const groups = data?.groups ?? [];
+  const friends = data?.friends ?? [];
+  const received = data?.invites ?? [];
+  // The first group and friend stand in until the user chooses one that exists.
+  const groupId =
+    (groups.some((group) => group.id === chosenGroup) && chosenGroup) ||
+    groups[0]?.id ||
+    "";
+  const friendId =
+    (friends.some((friend) => friend.user_id === chosenFriend) &&
+      chosenFriend) ||
+    friends[0]?.user_id ||
+    "";
+  // Retry and pull-to-refresh start clean: an action's error goes too.
+  const refresh = () => {
+    setError("");
+    return load();
+  };
 
   const invite = async () => {
     if (!groupId || !friendId) {
@@ -96,7 +100,7 @@ export default function Invites() {
         refreshControl={
           <RefreshControl
             refreshing={false}
-            onRefresh={load}
+            onRefresh={refresh}
             tintColor={colors.teal}
           />
         }
@@ -108,8 +112,11 @@ export default function Invites() {
           title="Invitations"
           description="Invite accepted friends and keep pending group invitations together."
         />
-        {error ? (
-          <ErrorNotice message={error} retry={() => void load()} />
+        {error || loadError ? (
+          <ErrorNotice
+            message={error || loadError}
+            retry={() => void refresh()}
+          />
         ) : null}
         {sent ? (
           <View style={s.success}>
@@ -132,7 +139,7 @@ export default function Invites() {
                 {groups.map((group) => (
                   <Pressable
                     key={group.id}
-                    onPress={() => setGroupId(group.id)}
+                    onPress={() => chooseGroup(group.id)}
                     style={[s.chip, groupId === group.id && s.chipActive]}
                   >
                     <Text
@@ -157,7 +164,7 @@ export default function Invites() {
                     {friends.map((friend) => (
                       <Pressable
                         key={friend.user_id}
-                        onPress={() => setFriendId(friend.user_id)}
+                        onPress={() => chooseFriend(friend.user_id)}
                         style={[
                           s.chip,
                           friendId === friend.user_id && s.chipActive,
