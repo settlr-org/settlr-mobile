@@ -1,5 +1,6 @@
 import AntDesign from "@expo/vector-icons/AntDesign";
-import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
+import { useScreenData } from "../../src/screenData";
+import { router, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
@@ -34,9 +35,6 @@ const money = (amount: number, currency: string) => fmtMoney(amount, currency);
 
 export default function Groups() {
   const { new: createOnOpen } = useLocalSearchParams<{ new?: string }>();
-  const [groups, setGroups] = useState<Group[]>([]);
-  const [balances, setBalances] = useState<Record<string, number>>({});
-  const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [show, setShow] = useState(false);
   const [name, setName] = useState("");
@@ -44,46 +42,42 @@ export default function Groups() {
   const [currency, setCurrency] = useState("NPR");
   const [groupType, setGroupType] = useState("OTHER");
   const [information, setInformation] = useState("");
-  const [error, setError] = useState("");
   const [creating, setCreating] = useState(false);
   const [modalError, setModalError] = useState("");
-
-  const load = useCallback(async () => {
-    try {
+  const {
+    data,
+    loading,
+    error,
+    reload: load,
+  } = useScreenData(
+    async () => {
       const [groupResponse, balanceResponse] = await Promise.all([
         apiFetch<{ data: Group[] }>("/api/v1/groups"),
         apiFetch<OverviewBalance>("/api/v1/me/balances"),
       ]);
-      setGroups(groupResponse.data);
-      setBalances(
-        Object.fromEntries(
+      return {
+        groups: groupResponse.data,
+        balances: Object.fromEntries(
           balanceResponse.data.map((balance) => [
             balance.group_id,
             balance.balance,
           ]),
-        ),
-      );
-      setError("");
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not load groups.");
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, []);
-
-  useFocusEffect(
-    useCallback(() => {
-      void load();
-    }, [load]),
+        ) as Record<string, number>,
+      };
+    },
+    [],
+    "Could not load groups.",
   );
+  const groups = data?.groups ?? [];
+  const balances = data?.balances ?? {};
   useEffect(() => {
     if (createOnOpen === "1") setShow(true);
   }, [createOnOpen]);
 
-  const onRefresh = useCallback(() => {
+  const onRefresh = useCallback(async () => {
     setRefreshing(true);
-    void load();
+    await load();
+    setRefreshing(false);
   }, [load]);
 
   const create = async () => {

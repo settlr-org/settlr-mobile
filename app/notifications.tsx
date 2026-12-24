@@ -1,6 +1,6 @@
 import AntDesign from "@expo/vector-icons/AntDesign";
-import { useFocusEffect } from "expo-router";
-import { useCallback, useState } from "react";
+import { useScreenData } from "../src/screenData";
+import { useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { apiFetch } from "../src/api";
 import { colors } from "../src/theme";
@@ -16,34 +16,21 @@ import {
 import { shortDateTime, type Notification } from "../src/types";
 
 export default function Notifications() {
-  const [items, setItems] = useState<Notification[]>([]);
-  const [unread, setUnread] = useState(0);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-  const load = useCallback(async () => {
-    try {
-      const response = await apiFetch<{
-        data: Notification[];
-        unread_count: number;
-      }>("/api/v1/notifications?limit=100");
-      setItems(response.data);
-      setUnread(response.unread_count);
-      setError("");
-    } catch (cause) {
-      setError(
-        cause instanceof Error
-          ? cause.message
-          : "Unable to load notifications.",
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-  useFocusEffect(
-    useCallback(() => {
-      void load();
-    }, [load]),
+  const {
+    data: inbox,
+    loading,
+    error,
+    reload: load,
+  } = useScreenData(
+    () =>
+      apiFetch<{ data: Notification[]; unread_count: number }>(
+        "/api/v1/notifications?limit=100",
+      ),
+    [],
+    "Unable to load notifications.",
   );
+  const items = inbox?.data ?? [];
+  const unread = inbox?.unread_count ?? 0;
   const read = async (id?: string) => {
     await apiFetch(
       id

@@ -1,6 +1,7 @@
 import AntDesign from "@expo/vector-icons/AntDesign";
-import { router, useFocusEffect } from "expo-router";
-import { useCallback, useState } from "react";
+import { useScreenData } from "../../src/screenData";
+import { router } from "expo-router";
+import { useState } from "react";
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -36,37 +37,30 @@ type FriendRequest = {
 type SearchUser = { id: string; name: string; email?: string };
 
 export default function Friends() {
-  const [friends, setFriends] = useState<Friend[]>([]);
-  const [requests, setRequests] = useState<FriendRequest[]>([]);
   const [results, setResults] = useState<SearchUser[]>([]);
   const [query, setQuery] = useState("");
   const [inviteEmail, setInviteEmail] = useState("");
-  const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [sent, setSent] = useState("");
   const [searching, setSearching] = useState(false);
-
-  const load = useCallback(async () => {
-    try {
+  const {
+    data,
+    loading,
+    error: loadError,
+    reload: load,
+  } = useScreenData(
+    async () => {
       const [f, r] = await Promise.all([
         apiFetch<{ data: Friend[] }>("/api/v1/friends"),
         apiFetch<{ data: FriendRequest[] }>("/api/v1/friends/requests"),
       ]);
-      setFriends(f.data);
-      setRequests(r.data);
-      setError("");
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not load friends.");
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useFocusEffect(
-    useCallback(() => {
-      void load();
-    }, [load]),
+      return { friends: f.data, requests: r.data };
+    },
+    [],
+    "Could not load friends.",
   );
+  const friends = data?.friends ?? [];
+  const requests = data?.requests ?? [];
 
   const search = async () => {
     if (query.trim().length < 2) return;
@@ -140,7 +134,9 @@ export default function Friends() {
             title="Friends"
             description="Find people, manage requests, and keep direct ledgers."
           />
-          {error ? <Text style={s.error}>{error}</Text> : null}
+          {error || loadError ? (
+            <Text style={s.error}>{error || loadError}</Text>
+          ) : null}
           {sent ? <Text style={s.success}>{sent}</Text> : null}
 
           <View style={s.panel}>
