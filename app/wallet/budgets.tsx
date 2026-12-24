@@ -11,7 +11,7 @@ import {
   Loading,
   PageTitle,
   Screen,
-} from "../../src/ui";
+} from "../../src/ui-legacy";
 import {
   Budget,
   BudgetList,
@@ -25,7 +25,7 @@ import {
   Stat,
   usePeriod,
   useWalletRefs,
-} from "../../src/wallet-ui";
+} from "../../src/wallet-ui-legacy";
 
 export default function Budgets() {
   const { refs, error: refsError, reload } = useWalletRefs();

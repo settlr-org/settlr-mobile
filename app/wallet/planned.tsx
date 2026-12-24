@@ -11,7 +11,7 @@ import {
   Loading,
   PageTitle,
   Screen,
-} from "../../src/ui";
+} from "../../src/ui-legacy";
 import {
   Overview,
   PayResult,
@@ -30,7 +30,7 @@ import {
   labelType,
   usePeriod,
   useWalletRefs,
-} from "../../src/wallet-ui";
+} from "../../src/wallet-ui-legacy";
 
 export default function Planned() {
   const { refs, error: refsError, reload } = useWalletRefs();

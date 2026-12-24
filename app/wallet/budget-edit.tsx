@@ -14,7 +14,7 @@ import {
   Loading,
   PageTitle,
   Screen,
-} from "../../src/ui";
+} from "../../src/ui-legacy";
 import {
   Budget,
   CURRENCIES,
@@ -23,7 +23,7 @@ import {
   parseAmount,
   walletWrite,
 } from "../../src/wallet";
-import { Chip, ChipRow, Label, useWalletRefs } from "../../src/wallet-ui";
+import { Chip, ChipRow, Label, useWalletRefs } from "../../src/wallet-ui-legacy";
 
 export default function BudgetEdit() {
   const { id } = useLocalSearchParams<{ id?: string }>();

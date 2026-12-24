@@ -17,7 +17,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { apiFetch } from "../../src/api";
 import { colors, shadow, type } from "../../src/theme";
-import { PageTitle } from "../../src/ui";
+import { PageTitle } from "../../src/ui-legacy";
 import { initials } from "../../src/utils/initials";
 
 type Friend = {

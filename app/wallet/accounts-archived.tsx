@@ -7,8 +7,8 @@ import {
   Loading,
   PageTitle,
   Screen,
-} from "../../src/ui";
-import { AccountTile, useWalletRefs } from "../../src/wallet-ui";
+} from "../../src/ui-legacy";
+import { AccountTile, useWalletRefs } from "../../src/wallet-ui-legacy";
 
 export default function ArchivedAccounts() {
   const { refs, error, reload } = useWalletRefs();

@@ -13,7 +13,7 @@ import {
   Loading,
   PageTitle,
   Screen,
-} from "../../src/ui";
+} from "../../src/ui-legacy";
 import {
   ACCOUNT_ICONS,
   Account,
@@ -24,7 +24,7 @@ import {
   toMinor,
   walletWrite,
 } from "../../src/wallet";
-import { ChipRow, Label } from "../../src/wallet-ui";
+import { ChipRow, Label } from "../../src/wallet-ui-legacy";
 
 export default function AccountEdit() {
   const { id } = useLocalSearchParams<{ id?: string }>();

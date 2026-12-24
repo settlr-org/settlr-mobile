@@ -11,7 +11,7 @@ import {
   Loading,
   PageTitle,
   Screen,
-} from "../../src/ui";
+} from "../../src/ui-legacy";
 import { initials, money } from "../../src/types";
 type Person = { id: string; name: string; email?: string };
 type Ledger = {

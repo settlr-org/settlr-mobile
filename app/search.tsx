@@ -12,7 +12,7 @@ import {
   Field,
   PageTitle,
   Screen,
-} from "../src/ui";
+} from "../src/ui-legacy";
 
 type Results = {
   users?: { id: string; name: string; email?: string }[];

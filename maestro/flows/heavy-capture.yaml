@@ -71,9 +71,11 @@ appId: com.settlr.app
 - takeScreenshot: 22-heavy-add-form-scrolled
 - pressKey: Back
 - pressKey: Back
-# Personal
+# Personal (under More since the five-tab layout)
 - tapOn:
-    id: "tab-personal"
+    id: "tab-more"
+- tapOn:
+    id: "more-personal"
 - extendedWaitUntil:
     visible: "Personal"
     timeout: 10000

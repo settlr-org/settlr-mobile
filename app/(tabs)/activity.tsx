@@ -12,7 +12,7 @@ import {
 import { apiFetch } from "../../src/api";
 import { colors } from "../../src/theme";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Empty, ErrorNotice, PageTitle } from "../../src/ui";
+import { Empty, ErrorNotice, PageTitle } from "../../src/ui-legacy";
 type Event = {
   id: string;
   type: string;

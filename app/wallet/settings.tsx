@@ -10,9 +10,9 @@ import {
   Loading,
   PageTitle,
   Screen,
-} from "../../src/ui";
+} from "../../src/ui-legacy";
 import { WalletSettings, errorText, walletWrite } from "../../src/wallet";
-import { useWalletRefs } from "../../src/wallet-ui";
+import { useWalletRefs } from "../../src/wallet-ui-legacy";
 
 export default function WalletSettingsScreen() {
   const { refs, error: refsError, reload } = useWalletRefs();

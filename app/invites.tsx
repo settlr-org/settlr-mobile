@@ -14,7 +14,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { apiFetch } from "../src/api";
 import { colors, shadow, type } from "../src/theme";
-import { Button, Card, Empty, ErrorNotice, PageTitle } from "../src/ui";
+import { Button, Card, Empty, ErrorNotice, PageTitle } from "../src/ui-legacy";
 import type { Friend, Group } from "../src/types";
 
 type Invite = {

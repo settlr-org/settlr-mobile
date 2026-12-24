@@ -10,7 +10,7 @@ import {
   Loading,
   PageTitle,
   Screen,
-} from "../../src/ui";
+} from "../../src/ui-legacy";
 import {
   Report,
   TrendBucket,
@@ -27,7 +27,7 @@ import {
   Stat,
   usePeriod,
   useWalletRefs,
-} from "../../src/wallet-ui";
+} from "../../src/wallet-ui-legacy";
 
 const MONTHS = [
   "Jan",

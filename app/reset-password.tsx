@@ -2,7 +2,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { Text } from "react-native";
 import { apiFetch } from "../src/api";
-import { Button, ErrorNotice, Field, PageTitle, Screen } from "../src/ui";
+import { Button, ErrorNotice, Field, PageTitle, Screen } from "../src/ui-legacy";
 export default function ResetPassword() {
   const { token } = useLocalSearchParams<{ token?: string }>();
   const [password, setPassword] = useState("");

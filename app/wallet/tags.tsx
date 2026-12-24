@@ -13,9 +13,9 @@ import {
   Loading,
   PageTitle,
   Screen,
-} from "../../src/ui";
+} from "../../src/ui-legacy";
 import { PALETTE, Tag, errorText, walletWrite } from "../../src/wallet";
-import { Label, useWalletRefs } from "../../src/wallet-ui";
+import { Label, useWalletRefs } from "../../src/wallet-ui-legacy";
 
 export default function Tags() {
   const { refs, error: refsError, reload } = useWalletRefs();

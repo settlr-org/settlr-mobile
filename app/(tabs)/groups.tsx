@@ -18,7 +18,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { apiFetch } from "../../src/api";
 import { colors, shadow, type } from "../../src/theme";
-import { ErrorNotice } from "../../src/ui";
+import { ErrorNotice } from "../../src/ui-legacy";
 import { money as fmtMoney } from "../../src/types";
 
 type Group = {

@@ -13,7 +13,7 @@ import {
   Loading,
   PageTitle,
   Screen,
-} from "../../src/ui";
+} from "../../src/ui-legacy";
 import {
   Transaction,
   TxnType,
@@ -32,7 +32,7 @@ import {
   Label,
   Segment,
   useWalletRefs,
-} from "../../src/wallet-ui";
+} from "../../src/wallet-ui-legacy";
 
 const TYPES: { value: TxnType; label: string }[] = [
   { value: "EXPENSE", label: "Expense" },

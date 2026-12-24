@@ -12,7 +12,7 @@ import {
   Loading,
   PageTitle,
   Screen,
-} from "../../src/ui";
+} from "../../src/ui-legacy";
 import {
   Overview,
   PayResult,
@@ -33,7 +33,7 @@ import {
   byId,
   usePeriod,
   useWalletRefs,
-} from "../../src/wallet-ui";
+} from "../../src/wallet-ui-legacy";
 
 export default function Wallet() {
   const { refs, error: refsError, reload } = useWalletRefs();

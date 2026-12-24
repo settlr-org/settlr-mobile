@@ -11,7 +11,7 @@ import {
   Loading,
   PageTitle,
   Screen,
-} from "../../src/ui";
+} from "../../src/ui-legacy";
 import {
   Loan,
   LoanList,
@@ -19,7 +19,7 @@ import {
   formatMoney,
   loanProgress,
 } from "../../src/wallet";
-import { Progress, Stat, useWalletRefs } from "../../src/wallet-ui";
+import { Progress, Stat, useWalletRefs } from "../../src/wallet-ui-legacy";
 
 export default function Loans() {
   const { refs } = useWalletRefs();

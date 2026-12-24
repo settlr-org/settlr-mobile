@@ -27,7 +27,7 @@ import {
   PageTitle,
   Screen,
   styles as uiStyles,
-} from "../../src/ui";
+} from "../../src/ui-legacy";
 import type {
   Debt,
   Expense,

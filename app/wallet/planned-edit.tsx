@@ -13,7 +13,7 @@ import {
   Loading,
   PageTitle,
   Screen,
-} from "../../src/ui";
+} from "../../src/ui-legacy";
 import {
   INTERVAL_UNITS,
   IntervalUnit,
@@ -26,7 +26,7 @@ import {
   scheduleFields,
   walletWrite,
 } from "../../src/wallet";
-import { ChipRow, Label, Segment, useWalletRefs } from "../../src/wallet-ui";
+import { ChipRow, Label, Segment, useWalletRefs } from "../../src/wallet-ui-legacy";
 
 const TYPES: { value: TxnType; label: string }[] = [
   { value: "EXPENSE", label: "Expense" },

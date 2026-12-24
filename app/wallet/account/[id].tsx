@@ -13,7 +13,7 @@ import {
   Loading,
   PageTitle,
   Screen,
-} from "../../../src/ui";
+} from "../../../src/ui-legacy";
 import {
   Account,
   AccountSummary,
@@ -36,7 +36,7 @@ import {
   byId,
   usePeriod,
   useWalletRefs,
-} from "../../../src/wallet-ui";
+} from "../../../src/wallet-ui-legacy";
 
 export default function AccountDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();

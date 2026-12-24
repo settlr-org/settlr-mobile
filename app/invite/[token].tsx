@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { apiFetch, ApiError } from "../../src/api";
 import { useSession } from "../../src/session";
 import { clearPendingInvite, savePendingInvite } from "../../src/pendingInvite";
-import { Button, ErrorNotice, PageTitle, Screen } from "../../src/ui";
+import { Button, ErrorNotice, PageTitle, Screen } from "../../src/ui-legacy";
 export default function Invite() {
   const { token } = useLocalSearchParams<{ token: string }>();
   const { user } = useSession();

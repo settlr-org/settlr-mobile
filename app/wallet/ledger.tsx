@@ -11,7 +11,7 @@ import {
   Loading,
   PageTitle,
   Screen,
-} from "../../src/ui";
+} from "../../src/ui-legacy";
 import {
   LedgerEntry,
   LedgerType,
@@ -26,7 +26,7 @@ import {
   byId,
   usePeriod,
   useWalletRefs,
-} from "../../src/wallet-ui";
+} from "../../src/wallet-ui-legacy";
 
 const TYPES: { value: LedgerType; label: string }[] = [
   { value: "EXPENSE", label: "Expenses" },

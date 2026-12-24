@@ -13,7 +13,7 @@ import {
   Loading,
   PageTitle,
   Screen,
-} from "../../src/ui";
+} from "../../src/ui-legacy";
 import {
   CURRENCIES,
   Loan,
@@ -27,7 +27,7 @@ import {
   parseAmount,
   walletWrite,
 } from "../../src/wallet";
-import { ChipRow, Label, Segment, useWalletRefs } from "../../src/wallet-ui";
+import { ChipRow, Label, Segment, useWalletRefs } from "../../src/wallet-ui-legacy";
 
 export default function LoanEdit() {
   const { id } = useLocalSearchParams<{ id?: string }>();

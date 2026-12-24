@@ -16,7 +16,7 @@ import {
   PageTitle,
   Screen,
   styles,
-} from "../src/ui";
+} from "../src/ui-legacy";
 
 type Prefs = {
   email_enabled: boolean;

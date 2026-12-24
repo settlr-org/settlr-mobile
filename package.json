@@ -16,7 +16,8 @@
     "emulator": "./scripts/emulator.sh",
     "e2e": "./scripts/e2e.sh",
     "test:platform": "./scripts/test-platform.sh",
-    "maestro": "maestro test maestro/flows/regression-suite.yaml"
+    "maestro": "maestro test maestro/flows/regression-suite.yaml",
+    "theme": "node scripts/gen-theme.mjs"
   },
   "dependencies": {
     "@expo/vector-icons": "^15.0.2",

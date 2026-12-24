@@ -12,7 +12,7 @@ import {
   Loading,
   PageTitle,
   Screen,
-} from "../src/ui";
+} from "../src/ui-legacy";
 import { shortDateTime, type Notification } from "../src/types";
 
 export default function Notifications() {

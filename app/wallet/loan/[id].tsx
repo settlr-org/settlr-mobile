@@ -14,7 +14,7 @@ import {
   Loading,
   PageTitle,
   Screen,
-} from "../../../src/ui";
+} from "../../../src/ui-legacy";
 import {
   Loan,
   LoanRecord,
@@ -36,7 +36,7 @@ import {
   Segment,
   Stat,
   useWalletRefs,
-} from "../../../src/wallet-ui";
+} from "../../../src/wallet-ui-legacy";
 
 export default function LoanDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();

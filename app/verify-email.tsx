@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { Text } from "react-native";
 import { apiFetch } from "../src/api";
 import { getPendingInvite } from "../src/pendingInvite";
-import { Button, ErrorNotice, Loading, PageTitle, Screen } from "../src/ui";
+import { Button, ErrorNotice, Loading, PageTitle, Screen } from "../src/ui-legacy";
 
 export default function VerifyEmail() {
   const { token } = useLocalSearchParams<{ token?: string }>();

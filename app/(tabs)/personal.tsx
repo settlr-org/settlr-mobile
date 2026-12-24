@@ -25,7 +25,7 @@ import {
   PageTitle,
   Screen,
   styles,
-} from "../../src/ui";
+} from "../../src/ui-legacy";
 import type { Category, PersonalExpense } from "../../src/types";
 import { money, shortDate } from "../../src/types";
 
