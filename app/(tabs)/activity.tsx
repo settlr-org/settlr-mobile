@@ -1,6 +1,6 @@
 import AntDesign from "@expo/vector-icons/AntDesign";
-import { useFocusEffect } from "expo-router";
-import { useCallback, useState } from "react";
+import { useScreenData } from "../../src/screenData";
+import { useState } from "react";
 import {
   ActivityIndicator,
   RefreshControl,
@@ -41,25 +41,17 @@ const dateLabel = (value: string) => {
   return date.toLocaleDateString(undefined, { month: "long", day: "numeric" });
 };
 export default function Activity() {
-  const [events, setEvents] = useState<Event[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-  const load = useCallback(async () => {
-    try {
-      setEvents(
-        (await apiFetch<{ data: Event[] }>("/api/v1/activity?limit=100")).data,
-      );
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not load activity.");
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-  useFocusEffect(
-    useCallback(() => {
-      void load();
-    }, [load]),
+  const {
+    data,
+    loading,
+    error,
+    reload: load,
+  } = useScreenData(
+    () => apiFetch<{ data: Event[] }>("/api/v1/activity?limit=100"),
+    [],
+    "Could not load activity.",
   );
+  const events = data?.data ?? [];
   const groupedEvents = events.reduce<Record<string, Event[]>>(
     (groups, event) => {
       const label = dateLabel(event.created_at);
