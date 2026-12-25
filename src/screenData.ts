@@ -62,3 +62,14 @@ export function useScreenData<T>(
 
   return { data, loading, error, reload };
 }
+
+/**
+ * `cause` as the screen's own `message` when the record is gone or off limits
+ * (an ApiError with status 404 or 403), so the screen can offer a way back
+ * instead of a retry.
+ */
+export function asMissing(cause: unknown, message: string): unknown {
+  const status =
+    cause instanceof Error && "status" in cause ? cause.status : undefined;
+  return status === 404 || status === 403 ? new Error(message) : cause;
+}

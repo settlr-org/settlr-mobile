@@ -1,18 +1,23 @@
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
-import { StyleSheet, Switch, Text, View } from "react-native";
 import { apiFetch } from "../../src/api";
-import { colors } from "../../src/theme";
 import {
+  AmountInput,
   Button,
   Card,
   ConfirmAction,
   ErrorNotice,
   Field,
+  FieldRow,
   FormActions,
-  Loading,
-  PageTitle,
+  Header,
+  Input,
+  PickerField,
   Screen,
+  Segmented,
+  SkeletonRows,
+  Stack,
+  Switch,
 } from "../../src/ui";
 import {
   INTERVAL_UNITS,
@@ -26,12 +31,13 @@ import {
   scheduleFields,
   walletWrite,
 } from "../../src/wallet";
-import { ChipRow, Label, Segment, useWalletRefs } from "../../src/wallet-ui";
+import { useWalletRefs } from "../../src/wallet/data";
+import { OptionSheet } from "../../src/wallet/ui";
 
-const TYPES: { value: TxnType; label: string }[] = [
-  { value: "EXPENSE", label: "Expense" },
-  { value: "INCOME", label: "Income" },
-  { value: "TRANSFER", label: "Transfer" },
+const TYPES: { value: TxnType; label: string; testID: string }[] = [
+  { value: "EXPENSE", label: "Expense", testID: "plan-type-expense" },
+  { value: "INCOME", label: "Income", testID: "plan-type-income" },
+  { value: "TRANSFER", label: "Transfer", testID: "plan-type-transfer" },
 ];
 
 const UNIT_LABEL: Record<IntervalUnit, string> = {
@@ -39,6 +45,15 @@ const UNIT_LABEL: Record<IntervalUnit, string> = {
   WEEK: "weeks",
   MONTH: "months",
   YEAR: "years",
+};
+
+type Errors = {
+  title?: string;
+  amount?: string;
+  account?: string;
+  toAccount?: string;
+  toAmount?: string;
+  schedule?: string;
 };
 
 export default function PlannedEdit() {
@@ -60,6 +75,10 @@ export default function PlannedEdit() {
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(Boolean(id));
   const [error, setError] = useState("");
+  const [fieldErrors, setFieldErrors] = useState<Errors>({});
+  const [chooser, setChooser] = useState<
+    "account" | "toAccount" | "category" | null
+  >(null);
 
   useEffect(() => {
     if (!id) return;
@@ -93,44 +112,52 @@ export default function PlannedEdit() {
   }, [accounts, accountId]);
   const account = accounts.find((a) => a.id === accountId);
   const toAccount = accounts.find((a) => a.id === toAccountId);
+  const category = refs?.categories.find((c) => c.id === categoryId);
   const crossCurrency =
     type === "TRANSFER" &&
     !!account &&
     !!toAccount &&
     account.currency !== toAccount.currency;
 
+  const fail = (field: keyof Errors, message: string) =>
+    setFieldErrors({ [field]: message });
+
   const save = async () => {
     if (busy) return;
+    setFieldErrors({});
     const minor = parseAmount(amount);
     if (!title.trim()) {
-      setError("Give the plan a title, like “Rent”.");
+      fail("title", "Give the plan a title, like “Rent”.");
       return;
     }
     if (!minor) {
-      setError("Enter an amount greater than zero.");
+      fail("amount", "Enter an amount greater than zero.");
       return;
     }
     if (!account) {
-      setError("Choose an account.");
+      fail("account", "Choose an account.");
       return;
     }
     let to: number | null = null;
     if (type === "TRANSFER") {
       if (!toAccount || toAccount.id === account.id) {
-        setError("Choose a different account to transfer to.");
+        fail("toAccount", "Choose a different account to transfer to.");
         return;
       }
       if (crossCurrency) {
         to = parseAmount(toAmount);
         if (!to) {
-          setError(`Enter the amount received in ${toAccount.currency}.`);
+          fail(
+            "toAmount",
+            `Enter the amount received in ${toAccount.currency}.`,
+          );
           return;
         }
       }
     }
     const schedule = scheduleFields({ oneTime, n, unit, start });
     if (!schedule.ok) {
-      setError(schedule.error);
+      fail("schedule", schedule.error);
       return;
     }
     setBusy(true);
@@ -171,12 +198,32 @@ export default function PlannedEdit() {
     }
   };
 
+  const header = (
+    <Header
+      back
+      eyebrow="WALLET"
+      title={id ? "Edit plan" : "New planned payment"}
+      description="Settlr reminds you when it is due; paying it books the transaction."
+    />
+  );
+
   if (loading || (!refs && !refsError))
     return (
       <Screen>
-        <Loading />
+        {header}
+        <Card flush>
+          <SkeletonRows count={5} />
+        </Card>
       </Screen>
     );
+
+  const accountOptions = (list: typeof accounts) =>
+    list.map((a) => ({
+      value: a.id,
+      label: a.name,
+      meta: a.currency,
+      color: a.color,
+    }));
 
   return (
     <Screen
@@ -187,6 +234,8 @@ export default function PlannedEdit() {
           primary={
             <Button
               label={busy ? "Saving…" : id ? "Save changes" : "Create plan"}
+              variant="primary"
+              loading={busy}
               disabled={busy || !accounts.length}
               onPress={() => void save()}
               testID="plan-submit"
@@ -195,153 +244,138 @@ export default function PlannedEdit() {
         />
       }
     >
-      <PageTitle
-        back
-        eyebrow="WALLET"
-        title={id ? "Edit plan" : "New planned payment"}
-        description="Settlr reminds you when it is due; paying it books the transaction."
-      />
+      {header}
       {refsError ? (
         <ErrorNotice message={refsError} retry={() => void reload()} />
       ) : null}
       <Card>
-        <Segment
-          options={TYPES}
-          value={type}
-          onChange={setType}
-          testID="plan-type"
-        />
-        <Field
-          label="Title"
-          testID="plan-title"
-          value={title}
-          onChangeText={setTitle}
-          placeholder={type === "INCOME" ? "Salary" : "Rent"}
-          maxLength={120}
-          autoFocus={!id}
-        />
-        <Field
-          label={`Amount${account ? ` (${account.currency})` : ""}`}
-          testID="plan-amount"
-          value={amount}
-          onChangeText={setAmount}
-          keyboardType="decimal-pad"
-          placeholder="0.00"
-        />
-        <Label>{type === "TRANSFER" ? "From account" : "Account"}</Label>
-        <ChipRow
-          options={accounts.map((a) => ({
-            value: a.id,
-            label: `${a.name} · ${a.currency}`,
-            color: a.color,
-          }))}
-          value={accountId}
-          onChange={setAccountId}
-        />
-        {type === "TRANSFER" ? (
-          <>
-            <Label>To account</Label>
-            <ChipRow
-              options={accounts
-                .filter((a) => a.id !== accountId)
-                .map((a) => ({
-                  value: a.id,
-                  label: `${a.name} · ${a.currency}`,
-                  color: a.color,
-                }))}
-              value={toAccountId}
-              onChange={setToAccountId}
-            />
-            {crossCurrency ? (
-              <Field
-                label={`Amount received (${toAccount!.currency})`}
-                value={toAmount}
-                onChangeText={setToAmount}
-                keyboardType="decimal-pad"
+        <Stack gap={4}>
+          <AmountInput
+            label="Amount"
+            currency={account?.currency ?? "NPR"}
+            testID="plan-amount"
+            value={amount}
+            onChangeText={setAmount}
+            autoFocus={!id}
+            error={fieldErrors.amount}
+          />
+          <Segmented
+            options={TYPES}
+            value={type}
+            onChange={setType}
+            label="Type"
+            testID="plan-type"
+          />
+          <Input
+            label="Title"
+            testID="plan-title"
+            value={title}
+            onChangeText={setTitle}
+            placeholder={type === "INCOME" ? "Salary" : "Rent"}
+            maxLength={120}
+            error={fieldErrors.title}
+          />
+          <PickerField
+            label={type === "TRANSFER" ? "From account" : "Account"}
+            value={
+              account ? `${account.name} · ${account.currency}` : undefined
+            }
+            onPress={() => setChooser("account")}
+            error={fieldErrors.account}
+            testID="plan-account"
+          />
+          {type === "TRANSFER" ? (
+            <>
+              <PickerField
+                label="To account"
+                value={
+                  toAccount
+                    ? `${toAccount.name} · ${toAccount.currency}`
+                    : undefined
+                }
+                onPress={() => setChooser("toAccount")}
+                error={fieldErrors.toAccount}
+                testID="plan-to-account"
               />
-            ) : null}
-          </>
-        ) : (
-          <>
-            <Label>Category</Label>
-            <ChipRow
-              options={(refs?.categories ?? []).map((c) => ({
-                value: c.id,
-                label: c.name,
-                color: c.color,
-              }))}
-              value={categoryId}
-              onChange={setCategoryId}
-              allowNone="None"
+              {crossCurrency ? (
+                <AmountInput
+                  label="Amount received"
+                  currency={toAccount!.currency}
+                  testID="plan-to-amount"
+                  value={toAmount}
+                  onChangeText={setToAmount}
+                  error={fieldErrors.toAmount}
+                />
+              ) : null}
+            </>
+          ) : (
+            <PickerField
+              label="Category"
+              value={category?.name}
+              placeholder="None"
+              optional
+              onPress={() => setChooser("category")}
+              testID="plan-category"
             />
-          </>
-        )}
-        <Field
-          label={oneTime ? "Due date" : "First due date"}
-          testID="plan-start"
-          value={start}
-          onChangeText={setStart}
-          placeholder="YYYY-MM-DD"
-          autoCapitalize="none"
-        />
-        <View style={s.switchRow}>
-          <View style={{ flex: 1 }}>
-            <Text style={s.switchLabel}>Repeats</Text>
-            <Text style={s.help}>Turn off for a single upcoming payment.</Text>
-          </View>
+          )}
+          <Input
+            label={oneTime ? "Due date" : "First due date"}
+            testID="plan-start"
+            value={start}
+            onChangeText={setStart}
+            placeholder="YYYY-MM-DD"
+            autoCapitalize="none"
+            error={fieldErrors.schedule}
+          />
           <Switch
+            label="Repeats"
+            description="Turn off for a single upcoming payment."
             value={!oneTime}
-            onValueChange={(v) => setOneTime(!v)}
-            trackColor={{ true: colors.teal, false: colors.line }}
+            onChange={(v) => setOneTime(!v)}
             testID="plan-repeats"
           />
-        </View>
-        {!oneTime ? (
-          <View style={s.cadence}>
-            <View style={{ width: 90 }}>
-              <Field
+          {!oneTime ? (
+            <FieldRow>
+              <Input
                 label="Every"
                 testID="plan-interval"
                 value={n}
                 onChangeText={setN}
                 keyboardType="number-pad"
               />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Label>Unit</Label>
-              <Segment
-                options={INTERVAL_UNITS.map((u) => ({
-                  value: u,
-                  label: UNIT_LABEL[u],
-                }))}
-                value={unit}
-                onChange={setUnit}
-              />
-            </View>
-          </View>
-        ) : null}
-        <Field
-          label="Notes"
-          value={description}
-          onChangeText={setDescription}
-          placeholder="Optional"
-          multiline
-        />
-        {id ? (
-          <View style={s.switchRow}>
-            <View style={{ flex: 1 }}>
-              <Text style={s.switchLabel}>Active</Text>
-              <Text style={s.help}>
-                Paused plans stop generating due payments.
-              </Text>
-            </View>
+              <Field label="Unit">
+                <Segmented
+                  options={INTERVAL_UNITS.map((u) => ({
+                    value: u,
+                    label: UNIT_LABEL[u],
+                  }))}
+                  value={unit}
+                  onChange={setUnit}
+                  label="Unit"
+                  testID="plan-unit"
+                />
+              </Field>
+            </FieldRow>
+          ) : null}
+          <Input
+            label="Notes"
+            testID="plan-notes"
+            value={description}
+            onChangeText={setDescription}
+            placeholder="Optional"
+            multiline
+            optional
+          />
+          {id ? (
             <Switch
+              label="Active"
+              description="Paused plans stop generating due payments."
               value={active}
-              onValueChange={setActive}
-              trackColor={{ true: colors.teal, false: colors.line }}
+              onChange={setActive}
+              testID="plan-active"
             />
-          </View>
-        ) : null}
+          ) : null}
+        </Stack>
       </Card>
       {id ? (
         <Card>
@@ -355,26 +389,47 @@ export default function PlannedEdit() {
             {(open) => (
               <Button
                 label="Delete plan"
-                danger
+                variant="danger"
                 disabled={busy}
                 onPress={open}
+                testID="plan-delete"
               />
             )}
           </ConfirmAction>
         </Card>
       ) : null}
+      <OptionSheet
+        visible={chooser === "account"}
+        title={type === "TRANSFER" ? "From account" : "Account"}
+        options={accountOptions(accounts)}
+        value={accountId}
+        onChange={(v) => v && setAccountId(v)}
+        onClose={() => setChooser(null)}
+        testID="plan-account-sheet"
+      />
+      <OptionSheet
+        visible={chooser === "toAccount"}
+        title="To account"
+        options={accountOptions(accounts.filter((a) => a.id !== accountId))}
+        value={toAccountId}
+        onChange={(v) => v && setToAccountId(v)}
+        onClose={() => setChooser(null)}
+        testID="plan-to-account-sheet"
+      />
+      <OptionSheet
+        visible={chooser === "category"}
+        title="Category"
+        options={(refs?.categories ?? []).map((c) => ({
+          value: c.id,
+          label: c.name,
+          color: c.color,
+        }))}
+        value={categoryId}
+        onChange={setCategoryId}
+        onClose={() => setChooser(null)}
+        allowNone="None"
+        testID="plan-category-sheet"
+      />
     </Screen>
   );
 }
-
-const s = StyleSheet.create({
-  help: { color: colors.muted, fontSize: 11, lineHeight: 15 },
-  switchRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    paddingVertical: 6,
-  },
-  switchLabel: { fontSize: 13, fontWeight: "700", color: colors.ink },
-  cadence: { flexDirection: "row", gap: 10, alignItems: "flex-start" },
-});

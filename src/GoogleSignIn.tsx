@@ -1,10 +1,9 @@
-import AntDesign from "@expo/vector-icons/AntDesign";
 import * as Google from "expo-auth-session/providers/google";
 import * as WebBrowser from "expo-web-browser";
 import { useEffect } from "react";
-import { Platform, Pressable, StyleSheet, Text } from "react-native";
+import { Platform } from "react-native";
 
-import { colors } from "./theme";
+import { Button } from "./ui";
 
 WebBrowser.maybeCompleteAuthSession();
 
@@ -37,16 +36,15 @@ function GoogleButton({ onToken, onError, busy }: GoogleButtonProps) {
       onError("Google sign-in could not be completed.");
   }, [response, onError, onToken]);
   return (
-    <Pressable
-      style={({ pressed }) => [styles.button, pressed && { opacity: 0.82 }]}
+    <Button
+      label={busy ? "Please wait…" : "Continue with Google"}
+      icon="google"
+      full
+      loading={busy}
+      disabled={!request}
       onPress={() => void promptAsync()}
-      disabled={busy || !request}
-    >
-      <AntDesign name="google" size={17} color={colors.ink} />
-      <Text style={styles.text}>
-        {busy ? "Please wait…" : "Continue with Google"}
-      </Text>
-    </Pressable>
+      testID="auth-google"
+    />
   );
 }
 
@@ -59,18 +57,3 @@ type GoogleButtonProps = {
 export function GoogleSignIn(props: GoogleButtonProps) {
   return googleOAuthEnabled ? <GoogleButton {...props} /> : null;
 }
-
-const styles = StyleSheet.create({
-  button: {
-    borderColor: colors.line,
-    borderRadius: 13,
-    borderWidth: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 9,
-    padding: 14,
-    marginBottom: 12,
-  },
-  text: { color: colors.ink, fontSize: 12, fontWeight: "800" },
-});

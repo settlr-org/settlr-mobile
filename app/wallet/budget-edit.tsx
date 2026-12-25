@@ -1,19 +1,23 @@
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
 import { apiFetch } from "../../src/api";
 import { useSession } from "../../src/session";
-import { colors } from "../../src/theme";
 import {
+  AmountInput,
   Button,
   Card,
+  Chip,
+  ChipRow,
   ConfirmAction,
   ErrorNotice,
   Field,
   FormActions,
-  Loading,
-  PageTitle,
+  Header,
+  Input,
+  PickerField,
   Screen,
+  SkeletonRows,
+  Stack,
 } from "../../src/ui";
 import {
   Budget,
@@ -23,7 +27,8 @@ import {
   parseAmount,
   walletWrite,
 } from "../../src/wallet";
-import { Chip, ChipRow, Label, useWalletRefs } from "../../src/wallet-ui";
+import { useWalletRefs } from "../../src/wallet/data";
+import { ColorDot, OptionSheet } from "../../src/wallet/ui";
 
 export default function BudgetEdit() {
   const { id } = useLocalSearchParams<{ id?: string }>();
@@ -37,6 +42,9 @@ export default function BudgetEdit() {
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(Boolean(id));
   const [error, setError] = useState("");
+  const [nameError, setNameError] = useState("");
+  const [amountError, setAmountError] = useState("");
+  const [currencyOpen, setCurrencyOpen] = useState(false);
 
   useEffect(() => {
     if (!id) return;
@@ -59,13 +67,15 @@ export default function BudgetEdit() {
 
   const save = async () => {
     if (busy) return;
+    setNameError("");
+    setAmountError("");
     const minor = parseAmount(amount);
     if (!name.trim()) {
-      setError("Give the budget a name.");
+      setNameError("Give the budget a name.");
       return;
     }
     if (!minor) {
-      setError("Enter a limit greater than zero.");
+      setAmountError("Enter a limit greater than zero.");
       return;
     }
     setBusy(true);
@@ -100,12 +110,26 @@ export default function BudgetEdit() {
     }
   };
 
+  const header = (
+    <Header
+      back
+      eyebrow="WALLET"
+      title={id ? "Edit budget" : "New budget"}
+      description="A monthly limit for one or more categories."
+    />
+  );
+
   if (loading || (!refs && !refsError))
     return (
       <Screen>
-        <Loading />
+        {header}
+        <Card flush>
+          <SkeletonRows count={4} />
+        </Card>
       </Screen>
     );
+
+  const accounts = (refs?.accounts ?? []).filter((a) => !a.archived);
 
   return (
     <Screen
@@ -116,7 +140,8 @@ export default function BudgetEdit() {
           primary={
             <Button
               label={busy ? "Saving…" : id ? "Save changes" : "Create budget"}
-              disabled={busy}
+              variant="primary"
+              loading={busy}
               onPress={() => void save()}
               testID="budget-submit"
             />
@@ -124,73 +149,77 @@ export default function BudgetEdit() {
         />
       }
     >
-      <PageTitle
-        back
-        eyebrow="WALLET"
-        title={id ? "Edit budget" : "New budget"}
-        description="A monthly limit for one or more categories."
-      />
+      {header}
       {refsError ? (
         <ErrorNotice message={refsError} retry={() => void reload()} />
       ) : null}
       <Card>
-        <Field
-          label="Name"
-          testID="budget-name"
-          value={name}
-          onChangeText={setName}
-          placeholder="Groceries"
-          maxLength={60}
-          autoFocus={!id}
-        />
-        <Field
-          label={`Monthly limit (${currency})`}
-          testID="budget-amount"
-          value={amount}
-          onChangeText={setAmount}
-          keyboardType="decimal-pad"
-          placeholder="0.00"
-        />
-        <Label>Currency</Label>
-        <ChipRow
-          options={CURRENCIES.map((c) => ({ value: c, label: c }))}
-          value={currency}
-          onChange={(c) => c && setCurrency(c)}
-        />
-        <Label>Categories</Label>
-        <Text style={s.help}>
-          Leave all unselected to count every category.
-        </Text>
-        <View style={s.wrap}>
-          {(refs?.categories ?? []).map((c) => (
-            <Chip
-              key={c.id}
-              label={c.name}
-              color={c.color}
-              active={categoryIds.includes(c.id)}
-              onPress={() => setCategoryIds((ids) => toggle(ids, c.id))}
-            />
-          ))}
-        </View>
-        {refs && refs.accounts.length > 1 ? (
-          <>
-            <Label>Accounts</Label>
-            <Text style={s.help}>Leave unselected to count every account.</Text>
-            <View style={s.wrap}>
-              {refs.accounts
-                .filter((a) => !a.archived)
-                .map((a) => (
+        <Stack gap={4}>
+          <AmountInput
+            label="Monthly limit"
+            currency={currency}
+            testID="budget-amount"
+            value={amount}
+            onChangeText={(v) => {
+              setAmount(v);
+              if (amountError) setAmountError("");
+            }}
+            autoFocus={!id}
+            error={amountError}
+          />
+          <Input
+            label="Name"
+            testID="budget-name"
+            value={name}
+            onChangeText={(v) => {
+              setName(v);
+              if (nameError) setNameError("");
+            }}
+            placeholder="Groceries"
+            maxLength={60}
+            error={nameError}
+          />
+          <PickerField
+            label="Currency"
+            value={currency}
+            onPress={() => setCurrencyOpen(true)}
+            testID="budget-currency"
+          />
+          <Field
+            label="Categories"
+            hint="Leave all unselected to count every category."
+          >
+            <ChipRow wrap label="Categories">
+              {(refs?.categories ?? []).map((c) => (
+                <Chip
+                  key={c.id}
+                  label={c.name}
+                  leading={<ColorDot color={c.color} />}
+                  selected={categoryIds.includes(c.id)}
+                  onPress={() => setCategoryIds((ids) => toggle(ids, c.id))}
+                />
+              ))}
+            </ChipRow>
+          </Field>
+          {accounts.length > 1 ? (
+            <Field
+              label="Accounts"
+              hint="Leave unselected to count every account."
+            >
+              <ChipRow wrap label="Accounts">
+                {accounts.map((a) => (
                   <Chip
                     key={a.id}
                     label={a.name}
-                    color={a.color}
-                    active={accountIds.includes(a.id)}
+                    leading={<ColorDot color={a.color} />}
+                    selected={accountIds.includes(a.id)}
                     onPress={() => setAccountIds((ids) => toggle(ids, a.id))}
                   />
                 ))}
-            </View>
-          </>
-        ) : null}
+              </ChipRow>
+            </Field>
+          ) : null}
+        </Stack>
       </Card>
       {id ? (
         <Card>
@@ -204,19 +233,24 @@ export default function BudgetEdit() {
             {(open) => (
               <Button
                 label="Delete budget"
-                danger
+                variant="danger"
                 disabled={busy}
                 onPress={open}
+                testID="budget-delete"
               />
             )}
           </ConfirmAction>
         </Card>
       ) : null}
+      <OptionSheet
+        visible={currencyOpen}
+        title="Currency"
+        options={CURRENCIES.map((c) => ({ value: c, label: c }))}
+        value={currency}
+        onChange={(c) => c && setCurrency(c)}
+        onClose={() => setCurrencyOpen(false)}
+        testID="budget-currency-sheet"
+      />
     </Screen>
   );
 }
-
-const s = StyleSheet.create({
-  help: { color: colors.muted, fontSize: 11, lineHeight: 15 },
-  wrap: { flexDirection: "row", flexWrap: "wrap", gap: 7 },
-});

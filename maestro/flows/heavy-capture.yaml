@@ -71,9 +71,11 @@ appId: com.settlr.app
 - takeScreenshot: 22-heavy-add-form-scrolled
 - pressKey: Back
 - pressKey: Back
-# Personal
+# Personal (under More since the five-tab layout)
 - tapOn:
-    id: "tab-personal"
+    id: "tab-more"
+- tapOn:
+    id: "more-personal"
 - extendedWaitUntil:
     visible: "Personal"
     timeout: 10000
@@ -87,7 +89,8 @@ appId: com.settlr.app
 - tapOn:
     id: "tab-more"
 - extendedWaitUntil:
-    visible: "Everything else.*"
+    visible:
+      id: "more-friends"
     timeout: 5000
 - takeScreenshot: 40-heavy-more
 # Friends
@@ -98,10 +101,8 @@ appId: com.settlr.app
     timeout: 5000
 - takeScreenshot: 41-heavy-friends
 - tapOn:
-    id: "tab-more"
-# Activity
-- tapOn:
-    id: "more-activity"
+    id: "tab-activity"
+# Activity is a tab since the five-tab layout
 - extendedWaitUntil:
     visible: "Activity"
     timeout: 10000
@@ -132,6 +133,12 @@ appId: com.settlr.app
     timeout: 5000
 - takeScreenshot: 45-heavy-settings
 - pressKey: Back
+- tapOn:
+    id: "tab-wallet"
+- extendedWaitUntil:
+    visible: "Wallet"
+    timeout: 10000
+- takeScreenshot: 47-heavy-wallet
 - tapOn:
     id: "tab-home"
 - takeScreenshot: 46-heavy-final-home

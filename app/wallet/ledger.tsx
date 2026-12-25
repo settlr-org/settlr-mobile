@@ -1,16 +1,24 @@
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useMemo, useState } from "react";
-import { FlatList, RefreshControl, StyleSheet, Text, View } from "react-native";
+import { FlatList, RefreshControl, Text, View } from "react-native";
 import { apiFetch } from "../../src/api";
-import { colors } from "../../src/theme";
 import {
   Button,
-  Empty,
+  Chip,
+  ChipRow,
+  EmptyState,
   ErrorNotice,
-  Field,
-  Loading,
-  PageTitle,
+  ErrorState,
+  Header,
+  Input,
   Screen,
+  SkeletonRows,
+  Stack,
+  createStyles,
+  radius,
+  space,
+  type,
+  useTheme,
 } from "../../src/ui";
 import {
   LedgerEntry,
@@ -19,14 +27,8 @@ import {
   buildLedgerQuery,
   errorText,
 } from "../../src/wallet";
-import {
-  ChipRow,
-  EntryRow,
-  PeriodBar,
-  byId,
-  usePeriod,
-  useWalletRefs,
-} from "../../src/wallet-ui";
+import { byId, usePeriod, useWalletRefs } from "../../src/wallet/data";
+import { ColorDot, EntryRow, PeriodBar } from "../../src/wallet/ui";
 
 const TYPES: { value: LedgerType; label: string }[] = [
   { value: "EXPENSE", label: "Expenses" },
@@ -37,11 +39,13 @@ const TYPES: { value: LedgerType; label: string }[] = [
 
 export default function Ledger() {
   const params = useLocalSearchParams<{ account?: string }>();
+  const { colors } = useTheme();
+  const s = useStyles();
   const { refs, error: refsError, reload } = useWalletRefs();
   const { period, previous, next } = usePeriod(
     refs?.settings.month_start_day ?? 1,
   );
-  const [type, setType] = useState<LedgerType | "">("");
+  const [typeFilter, setTypeFilter] = useState<LedgerType | "">("");
   const [accountId, setAccountId] = useState(params.account || "");
   const [q, setQ] = useState("");
   const [entries, setEntries] = useState<LedgerEntry[]>();
@@ -53,12 +57,12 @@ export default function Ledger() {
   const filters = useMemo(
     () => ({
       period,
-      types: type ? [type] : undefined,
+      types: typeFilter ? [typeFilter] : undefined,
       accounts: accountId ? [accountId] : undefined,
       q,
       limit: 30,
     }),
-    [period, type, accountId, q],
+    [period, typeFilter, accountId, q],
   );
 
   const load = useCallback(async () => {
@@ -118,9 +122,10 @@ export default function Ledger() {
     }
   };
 
+  const count = entries?.length ?? 0;
   // Rows are memoised so a page of 30 entries does not re-render on every keystroke.
   const renderItem = useCallback(
-    ({ item }: { item: LedgerEntry }) => (
+    ({ item, index }: { item: LedgerEntry; index: number }) => (
       <View style={s.rowWrap}>
         <EntryRow
           entry={item}
@@ -133,15 +138,16 @@ export default function Ledger() {
               ? undefined
               : () => open(item)
           }
+          last={index === count - 1}
         />
       </View>
     ),
-    [accounts, categories, accountId, hidden, open],
+    [accounts, categories, accountId, hidden, open, count, s],
   );
 
   const header = (
-    <View style={s.header}>
-      <PageTitle
+    <Stack gap={4}>
+      <Header
         back
         eyebrow="WALLET"
         title="Ledger"
@@ -150,27 +156,52 @@ export default function Ledger() {
       {refsError ? (
         <ErrorNotice message={refsError} retry={() => void reload()} />
       ) : null}
-      {error ? <ErrorNotice message={error} retry={() => void load()} /> : null}
-      <PeriodBar period={period} onPrevious={previous} onNext={next} />
-      <ChipRow
-        options={TYPES}
-        value={type}
-        onChange={setType}
-        allowNone="All"
-        testID="ledger-type"
-      />
-      {refs && refs.accounts.length > 1 ? (
-        <ChipRow
-          options={refs.accounts
-            .filter((a) => !a.archived || a.id === accountId)
-            .map((a) => ({ value: a.id, label: a.name, color: a.color }))}
-          value={accountId}
-          onChange={setAccountId}
-          allowNone="All accounts"
-          testID="ledger-account"
-        />
+      {error && entries ? (
+        <ErrorNotice message={error} retry={() => void load()} />
       ) : null}
-      <Field
+      <PeriodBar period={period} onPrevious={previous} onNext={next} />
+      <View testID="ledger-type">
+        <ChipRow label="Type">
+          <Chip
+            label="All"
+            selected={!typeFilter}
+            onPress={() => setTypeFilter("")}
+          />
+          {TYPES.map((o) => (
+            <Chip
+              key={o.value}
+              label={o.label}
+              selected={typeFilter === o.value}
+              onPress={() => setTypeFilter(o.value)}
+              testID={`ledger-type-${o.value.toLowerCase()}`}
+            />
+          ))}
+        </ChipRow>
+      </View>
+      {refs && refs.accounts.length > 1 ? (
+        <View testID="ledger-account">
+          <ChipRow label="Account">
+            <Chip
+              label="All accounts"
+              selected={!accountId}
+              onPress={() => setAccountId("")}
+            />
+            {refs.accounts
+              .filter((a) => !a.archived || a.id === accountId)
+              .map((a) => (
+                <Chip
+                  key={a.id}
+                  label={a.name}
+                  leading={<ColorDot color={a.color} />}
+                  selected={accountId === a.id}
+                  onPress={() => setAccountId(a.id)}
+                  testID={`ledger-account-${a.id}`}
+                />
+              ))}
+          </ChipRow>
+        </View>
+      ) : null}
+      <Input
         label="Search"
         testID="ledger-search"
         value={q}
@@ -179,26 +210,26 @@ export default function Ledger() {
         returnKeyType="search"
       />
       <View style={s.capTop} />
-    </View>
+    </Stack>
   );
 
   const footer = (
-    <View style={s.capBottom}>
+    <Stack gap={2} style={s.capBottom}>
       {cursor ? (
         <Button
           label={loadingMore ? "Loading…" : "Load more"}
-          secondary
+          loading={loadingMore}
           disabled={loadingMore}
           onPress={() => void loadMore()}
           testID="ledger-more"
         />
       ) : null}
       {entries?.length ? (
-        <Text style={s.count}>
+        <Text style={[type.meta, { color: colors.muted, textAlign: "center" }]}>
           {entries.length} {entries.length === 1 ? "entry" : "entries"} shown
         </Text>
       ) : null}
-    </View>
+    </Stack>
   );
 
   return (
@@ -211,10 +242,12 @@ export default function Ledger() {
         ListFooterComponent={footer}
         ListEmptyComponent={
           <View style={s.rowWrap}>
-            {!entries ? (
-              <Loading />
+            {!entries && !error ? (
+              <SkeletonRows count={6} />
+            ) : !entries && error ? (
+              <ErrorState message={error} retry={() => void load()} />
             ) : (
-              <Empty
+              <EmptyState
                 icon="profile"
                 title="Nothing here"
                 text="No entries match this month and filter."
@@ -228,56 +261,47 @@ export default function Ledger() {
           <RefreshControl
             refreshing={refreshing}
             onRefresh={() => void refresh()}
-            tintColor={colors.teal}
-            colors={[colors.teal]}
+            tintColor={colors.primary}
+            colors={[colors.primary]}
           />
         }
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={s.list}
+        contentContainerStyle={{ paddingBottom: space[6] }}
         testID="ledger-list"
       />
     </Screen>
   );
 }
 
-const s = StyleSheet.create({
-  header: { gap: 8 },
-  list: { paddingBottom: 24 },
+// The rows virtualise inside the FlatList, so the card around them is drawn
+// in three parts: a top cap after the filters, a wrapper per row, a bottom cap.
+const useStyles = createStyles((c) => ({
   rowWrap: {
-    backgroundColor: colors.white,
-    paddingHorizontal: 14,
+    backgroundColor: c.surface,
     borderLeftWidth: 1,
     borderRightWidth: 1,
-    borderColor: colors.line,
+    borderColor: c.border,
   },
   capTop: {
-    height: 10,
-    marginTop: 4,
-    backgroundColor: colors.white,
+    height: space[2],
+    backgroundColor: c.surface,
     borderWidth: 1,
     borderBottomWidth: 0,
-    borderColor: colors.line,
-    borderTopLeftRadius: 16,
-    borderTopRightRadius: 16,
+    borderColor: c.border,
+    borderTopLeftRadius: radius.md,
+    borderTopRightRadius: radius.md,
   },
   capBottom: {
-    backgroundColor: colors.white,
-    paddingHorizontal: 14,
-    paddingTop: 6,
-    paddingBottom: 12,
-    gap: 8,
+    backgroundColor: c.surface,
+    paddingHorizontal: space[4],
+    paddingTop: space[2],
+    paddingBottom: space[3],
     borderWidth: 1,
     borderTopWidth: 0,
-    borderColor: colors.line,
-    borderBottomLeftRadius: 16,
-    borderBottomRightRadius: 16,
+    borderColor: c.border,
+    borderBottomLeftRadius: radius.md,
+    borderBottomRightRadius: radius.md,
   },
-  count: {
-    color: colors.muted,
-    fontSize: 11,
-    textAlign: "center",
-    marginTop: 6,
-  },
-});
+}));

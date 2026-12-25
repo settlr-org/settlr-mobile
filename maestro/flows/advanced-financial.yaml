@@ -90,6 +90,11 @@ appId: com.settlr.app
     id: "group-expense-payer-0"
 - tapOn:
     id: "group-expense-split-exact"
+- scrollUntilVisible:
+    element:
+      id: "group-expense-split-value-0"
+    direction: DOWN
+    timeout: 5000
 - tapOn:
     id: "group-expense-split-value-0"
 - inputText: "6.00"
@@ -129,6 +134,11 @@ appId: com.settlr.app
 - hideKeyboard
 - tapOn:
     id: "group-expense-split-percentage"
+- scrollUntilVisible:
+    element:
+      id: "group-expense-split-value-0"
+    direction: DOWN
+    timeout: 5000
 - tapOn:
     id: "group-expense-split-value-0"
 - inputText: "50"
@@ -168,6 +178,11 @@ appId: com.settlr.app
 - hideKeyboard
 - tapOn:
     id: "group-expense-split-shares"
+- scrollUntilVisible:
+    element:
+      id: "group-expense-split-value-0"
+    direction: DOWN
+    timeout: 5000
 - tapOn:
     id: "group-expense-split-value-0"
 - inputText: "2"
@@ -273,6 +288,12 @@ appId: com.settlr.app
 - extendedWaitUntil:
     notVisible: "Maestro detail comment"
     timeout: 10000
+# The edit action sits in the page header; the comment form leaves the page scrolled.
+- scrollUntilVisible:
+    element:
+      id: "expense-edit"
+    direction: UP
+    timeout: 5000
 - tapOn:
     id: "expense-edit"
 - tapOn:

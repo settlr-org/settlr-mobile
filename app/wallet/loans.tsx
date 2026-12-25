@@ -1,55 +1,47 @@
-import { router, useFocusEffect } from "expo-router";
-import { useCallback, useState } from "react";
-import { Pressable, StyleSheet, Switch, Text, View } from "react-native";
+import { router } from "expo-router";
+import { useState } from "react";
 import { apiFetch } from "../../src/api";
-import { colors } from "../../src/theme";
+import { useScreenData } from "../../src/screenData";
 import {
+  Amount,
+  Badge,
   Button,
   Card,
-  Empty,
+  EmptyState,
   ErrorNotice,
-  Loading,
-  PageTitle,
+  ErrorState,
+  Header,
   Screen,
+  SkeletonRows,
+  Stack,
+  Stat,
+  Switch,
 } from "../../src/ui";
-import {
-  Loan,
-  LoanList,
-  errorText,
-  formatMoney,
-  loanProgress,
-} from "../../src/wallet";
-import { Progress, Stat, useWalletRefs } from "../../src/wallet-ui";
+import { LoanList, formatMoney, loanProgress } from "../../src/wallet";
+import { useWalletRefs } from "../../src/wallet/data";
+import { ColorDot, ProgressRow } from "../../src/wallet/ui";
 
 export default function Loans() {
   const { refs } = useWalletRefs();
-  const [list, setList] = useState<LoanList>();
   const [includePaidOff, setIncludePaidOff] = useState(false);
-  const [error, setError] = useState("");
-
-  const load = useCallback(async () => {
-    setError("");
-    try {
-      setList(
-        await apiFetch<LoanList>(
-          `/api/v1/loans${includePaidOff ? "?include_paid_off=true" : ""}`,
-        ),
-      );
-    } catch (cause) {
-      setError(errorText(cause, "Could not load loans."));
-    }
-  }, [includePaidOff]);
-
-  useFocusEffect(
-    useCallback(() => {
-      void load();
-    }, [load]),
+  const {
+    data: list,
+    loading,
+    error,
+    reload: load,
+  } = useScreenData(
+    () =>
+      apiFetch<LoanList>(
+        `/api/v1/loans${includePaidOff ? "?include_paid_off=true" : ""}`,
+      ),
+    [includePaidOff],
+    "Could not load loans.",
   );
 
   const hidden = refs?.settings.hide_balance;
   return (
-    <Screen>
-      <PageTitle
+    <Screen onRefresh={load}>
+      <Header
         back
         eyebrow="WALLET"
         title="Loans"
@@ -58,126 +50,107 @@ export default function Loans() {
           <Button
             label="New"
             icon="plus"
+            size="sm"
+            variant="primary"
             onPress={() => router.push("/wallet/loan-edit")}
             testID="loan-new"
           />
         }
       />
-      {error ? <ErrorNotice message={error} retry={() => void load()} /> : null}
-      {list ? (
-        <View style={s.stats}>
-          <Stat
-            label="Owed to you"
-            value={formatMoney(list.lend_remaining, list.currency, { hidden })}
-            tone="teal"
-          />
-          <Stat
-            label="You owe"
-            value={formatMoney(list.borrow_remaining, list.currency, {
-              hidden,
-            })}
-            tone={list.borrow_remaining > 0 ? "coral" : "ink"}
-          />
-        </View>
+      {error && list ? (
+        <ErrorNotice message={error} retry={() => void load()} />
       ) : null}
-      <View style={s.switchRow}>
-        <Text style={s.switchLabel}>Show paid off</Text>
-        <Switch
-          value={includePaidOff}
-          onValueChange={setIncludePaidOff}
-          trackColor={{ true: colors.teal, false: colors.line }}
-          testID="loans-paid-off"
-        />
-      </View>
-      <Card>
-        {!list && !error ? <Loading /> : null}
-        {list && !list.data.length ? (
-          <Empty
-            icon="swap"
-            title="No loans"
-            text="Track money lent to a cousin or borrowed from a friend outside Settlr."
-          />
-        ) : null}
-        {list?.data.map((loan) => (
-          <LoanRow
-            key={loan.id}
-            loan={loan}
-            hidden={hidden}
-            onPress={() => router.push(`/wallet/loan/${loan.id}`)}
-          />
-        ))}
-      </Card>
+      {list ? (
+        <Card>
+          <Stack row gap={4}>
+            <Stat
+              label="Owed to you"
+              style={{ flex: 1 }}
+              value={
+                <Amount
+                  minor={list.lend_remaining}
+                  currency={list.currency}
+                  tone="in"
+                  size="title"
+                  hidden={hidden}
+                />
+              }
+            />
+            <Stat
+              label="You owe"
+              style={{ flex: 1 }}
+              value={
+                <Amount
+                  minor={list.borrow_remaining}
+                  currency={list.currency}
+                  tone={list.borrow_remaining > 0 ? "out" : "neutral"}
+                  size="title"
+                  hidden={hidden}
+                />
+              }
+            />
+          </Stack>
+        </Card>
+      ) : null}
+      <Switch
+        label="Show paid off"
+        value={includePaidOff}
+        onChange={setIncludePaidOff}
+        testID="loans-paid-off"
+      />
+      {error && !list ? (
+        <ErrorState message={error} retry={() => void load()} />
+      ) : (
+        <Card flush>
+          {loading ? <SkeletonRows count={3} /> : null}
+          {list && !list.data.length ? (
+            <EmptyState
+              icon="swap"
+              title="No loans"
+              text="Track money lent to a cousin or borrowed from a friend outside Settlr."
+              action={
+                <Button
+                  label="New loan"
+                  variant="primary"
+                  onPress={() => router.push("/wallet/loan-edit")}
+                />
+              }
+            />
+          ) : null}
+          {list?.data.map((loan, i) => {
+            const progress = loanProgress(loan);
+            return (
+              <ProgressRow
+                key={loan.id}
+                leading={<ColorDot color={loan.color} />}
+                title={loan.name}
+                meta={`${loan.type === "LEND" ? "You lent" : "You borrowed"} ${formatMoney(loan.total, loan.currency, { hidden })}${loan.paid_off ? " · Paid off" : ""}`}
+                trailing={
+                  loan.paid_off ? (
+                    <Badge tone="positive">Settled</Badge>
+                  ) : (
+                    <Stack gap={1} align="flex-end">
+                      <Amount
+                        minor={loan.remaining}
+                        currency={loan.currency}
+                        tone={loan.type === "BORROW" ? "out" : "neutral"}
+                        hidden={hidden}
+                      />
+                      <Badge>Left</Badge>
+                    </Stack>
+                  )
+                }
+                value={progress.width}
+                max={100}
+                onPress={() => router.push(`/wallet/loan/${loan.id}`)}
+                accessibilityLabel={`${loan.name}, ${progress.percent}% repaid`}
+                testID={`loan-${loan.id}`}
+                last={i === list.data.length - 1}
+              />
+            );
+          })}
+        </Card>
+      )}
     </Screen>
   );
 }
-
-function LoanRow({
-  loan,
-  hidden,
-  onPress,
-}: {
-  loan: Loan;
-  hidden?: boolean;
-  onPress: () => void;
-}) {
-  const progress = loanProgress(loan);
-  return (
-    <Pressable
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel={`${loan.name}, ${progress.percent}% repaid`}
-      style={s.row}
-      testID={`loan-${loan.id}`}
-    >
-      <View style={s.rowHead}>
-        <View style={[s.dot, { backgroundColor: loan.color || colors.teal }]} />
-        <View style={{ flex: 1, minWidth: 0 }}>
-          <Text style={s.title} numberOfLines={1}>
-            {loan.name}
-          </Text>
-          <Text style={s.meta}>
-            {loan.type === "LEND" ? "You lent" : "You borrowed"}{" "}
-            {formatMoney(loan.total, loan.currency, { hidden })}
-            {loan.paid_off ? " · Paid off" : ""}
-          </Text>
-        </View>
-        <Text
-          style={[
-            s.amount,
-            loan.type === "BORROW" && !loan.paid_off && { color: colors.coral },
-          ]}
-        >
-          {loan.paid_off
-            ? "Settled"
-            : `${formatMoney(loan.remaining, loan.currency, { hidden })} left`}
-        </Text>
-      </View>
-      <Progress
-        percent={progress.width}
-        tone={loan.paid_off ? "teal" : loan.type === "BORROW" ? "gold" : "teal"}
-      />
-    </Pressable>
-  );
-}
-
-const s = StyleSheet.create({
-  stats: { flexDirection: "row", gap: 8 },
-  switchRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 4,
-  },
-  switchLabel: { fontSize: 12, fontWeight: "700", color: colors.ink },
-  row: {
-    gap: 6,
-    paddingVertical: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.line,
-  },
-  rowHead: { flexDirection: "row", alignItems: "center", gap: 10 },
-  dot: { width: 10, height: 10, borderRadius: 5 },
-  title: { fontSize: 13, fontWeight: "700", color: colors.ink },
-  meta: { fontSize: 11, color: colors.muted, marginTop: 2 },
-  amount: { fontSize: 12, fontWeight: "800", color: colors.ink },
-});

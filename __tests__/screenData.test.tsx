@@ -24,7 +24,7 @@ vi.mock("expo-router", () => ({
 const blur = () => act(() => void screen.cleanup?.());
 const focus = () => act(() => void (screen.cleanup = screen.effect?.()));
 
-import { useScreenData } from "../src/screenData";
+import { asMissing, useScreenData } from "../src/screenData";
 
 const deferred = <T,>() => {
   let resolve!: (value: T) => void;
@@ -179,5 +179,37 @@ describe("useScreenData", () => {
     expect(calls).toBe(2);
     expect(result.current.data).toBe(2);
     expect(result.current.error).toBe("");
+  });
+});
+
+describe("asMissing", () => {
+  class ApiError extends Error {
+    constructor(
+      public status: number,
+      message: string,
+    ) {
+      super(message);
+    }
+  }
+  it("replaces a 404 or 403 with the screen's own message", () => {
+    expect(
+      (asMissing(new ApiError(404, "resource not found"), "Gone.") as Error)
+        .message,
+    ).toBe("Gone.");
+    expect(
+      (
+        asMissing(
+          new ApiError(403, "insufficient permission"),
+          "Gone.",
+        ) as Error
+      ).message,
+    ).toBe("Gone.");
+  });
+  it("passes every other failure through unchanged", () => {
+    const server = new ApiError(500, "internal server error");
+    expect(asMissing(server, "Gone.")).toBe(server);
+    const plain = new Error("offline");
+    expect(asMissing(plain, "Gone.")).toBe(plain);
+    expect(asMissing("string", "Gone.")).toBe("string");
   });
 });

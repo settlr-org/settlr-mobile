@@ -132,3 +132,100 @@ export function buildSplits(
     splits: participants.map((user_id, i) => ({ user_id, shares: shares[i] })),
   };
 }
+
+/** What a split-amount lookup needs from an expense; `splits` may be absent. */
+export type SplitSource = {
+  amount: number;
+  split_mode: string;
+  splits?: SplitPayload[] | null;
+};
+
+/**
+ * One participant's part of an expense in minor units, from its split rule.
+ * `null` when the splits are unknown or the rule lacks the value it needs;
+ * 0 when the person is not a participant.
+ */
+export function participantAmount(
+  expense: SplitSource,
+  userId: string,
+): number | null {
+  const splits = expense.splits;
+  if (!splits?.length) return null;
+  const mine = splits.find((split) => split.user_id === userId);
+  if (!mine) return 0;
+  switch (asSplitMode(expense.split_mode)) {
+    case "EXACT":
+      return mine.amount ?? null;
+    case "PERCENTAGE":
+      return mine.percentage == null
+        ? null
+        : Math.round((expense.amount * mine.percentage) / 100);
+    case "SHARES": {
+      const total = splits.reduce((n, split) => n + (split.shares ?? 0), 0);
+      return total && mine.shares != null
+        ? Math.round((expense.amount * mine.shares) / total)
+        : null;
+    }
+    default:
+      return Math.round(expense.amount / splits.length);
+  }
+}
+
+// Mobile-only helpers
+
+/** A minor-unit amount as the major-unit string a text input holds (1250 → "12.5"). */
+export const toMajor = (minor: number): string => String(minor / 100);
+
+/** What `userId` owes on an expense in minor units; 0 when unknown or not a participant. */
+export const shareOf = (expense: SplitSource, userId: string): number =>
+  participantAmount(expense, userId) ?? 0;
+
+/** The words each split mode shows: its segment, the summary title and the per-person prompt. */
+export const SPLIT_LABELS: Record<
+  SplitMode,
+  { short: string; title: string; prompt: (currency: string) => string }
+> = {
+  EQUAL: {
+    short: "Equal",
+    title: "Split equally",
+    prompt: () => "",
+  },
+  EXACT: {
+    short: "Exact",
+    title: "Split exact amounts",
+    prompt: (currency) => `Enter each share in ${currency}`,
+  },
+  PERCENTAGE: {
+    short: "%",
+    title: "Split by percentage",
+    prompt: () => "Enter percentages for each person",
+  },
+  SHARES: {
+    short: "Shares",
+    title: "Split by shares",
+    prompt: () => "Enter shares for each person",
+  },
+};
+
+/** The unit a participant types in: the currency, "%" or "shares"; nothing for an equal split. */
+export function splitUnit(mode: SplitMode, currency: string): string {
+  if (mode === "EXACT") return currency;
+  if (mode === "PERCENTAGE") return "%";
+  if (mode === "SHARES") return "shares";
+  return "";
+}
+
+/** An expense's split values as its editor's inputs hold them, keyed by participant. */
+export function splitValuesOf(expense: SplitSource): Record<string, string> {
+  const mode = asSplitMode(expense.split_mode);
+  const values: Record<string, string> = {};
+  for (const split of expense.splits ?? []) {
+    if (mode === "EXACT" && split.amount !== undefined)
+      values[split.user_id] = toMajor(split.amount);
+    else if (mode === "PERCENTAGE" && split.percentage !== undefined)
+      values[split.user_id] = String(split.percentage);
+    else if (mode === "SHARES" && split.shares !== undefined)
+      values[split.user_id] = String(split.shares);
+  }
+  return values;
+}

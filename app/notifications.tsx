@@ -1,25 +1,46 @@
 import AntDesign from "@expo/vector-icons/AntDesign";
-import { useScreenData } from "../src/screenData";
 import { useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Text } from "react-native";
 import { apiFetch } from "../src/api";
-import { colors } from "../src/theme";
+import { useScreenData } from "../src/screenData";
+import { shortDateTime, type Notification } from "../src/types";
 import {
+  Badge,
   Button,
   Card,
-  Empty,
+  EmptyState,
   ErrorNotice,
-  Loading,
-  PageTitle,
+  ErrorState,
+  Header,
+  ListRow,
   Screen,
+  SkeletonRows,
+  Stack,
+  createStyles,
+  type,
+  useTheme,
 } from "../src/ui";
-import { shortDateTime, type Notification } from "../src/types";
+
+const useStyles = createStyles((c) => ({
+  when: { ...type.caption, color: c.muted, letterSpacing: 0 },
+}));
+
+const iconFor = (kind: string) =>
+  kind.includes("FRIEND")
+    ? "team"
+    : kind.includes("SETTLEMENT")
+      ? "swap"
+      : "dollar";
 
 export default function Notifications() {
+  const s = useStyles();
+  const { colors } = useTheme();
+  const [error, setError] = useState("");
+  const [marking, setMarking] = useState(false);
   const {
     data: inbox,
     loading,
-    error,
+    error: loadError,
     reload: load,
   } = useScreenData(
     () =>
@@ -32,102 +53,85 @@ export default function Notifications() {
   const items = inbox?.data ?? [];
   const unread = inbox?.unread_count ?? 0;
   const read = async (id?: string) => {
-    await apiFetch(
-      id
-        ? `/api/v1/notifications/${id}/read`
-        : "/api/v1/notifications/read-all",
-      { method: "POST" },
-    );
-    await load();
+    if (!id) setMarking(true);
+    try {
+      await apiFetch(
+        id
+          ? `/api/v1/notifications/${id}/read`
+          : "/api/v1/notifications/read-all",
+        { method: "POST" },
+      );
+      await load();
+      setError("");
+    } catch (cause) {
+      setError(
+        cause instanceof Error ? cause.message : "Could not mark as read.",
+      );
+    } finally {
+      if (!id) setMarking(false);
+    }
   };
   return (
-    <Screen>
-      <PageTitle
+    <Screen onRefresh={load}>
+      <Header
         back
-        eyebrow="INBOX"
         title="Notifications"
         description="Invites, expenses, settlements, and requests."
         action={
           unread ? (
             <Button
               label="Mark all read"
-              secondary
+              size="sm"
+              loading={marking}
               onPress={() => void read()}
             />
           ) : undefined
         }
       />
-      {error ? <ErrorNotice message={error} retry={() => void load()} /> : null}
-      {loading ? (
-        <Loading />
-      ) : (
-        <Card>
-          {items.map((item) => (
-            <Pressable
+      {error ? <ErrorNotice message={error} /> : null}
+      {loadError && inbox ? (
+        <ErrorNotice message={loadError} retry={() => void load()} />
+      ) : null}
+      <Card flush>
+        {loading && !inbox ? (
+          <SkeletonRows count={6} />
+        ) : loadError && !inbox ? (
+          <ErrorState message={loadError} retry={() => void load()} />
+        ) : items.length ? (
+          items.map((item, i) => (
+            <ListRow
               key={item.id}
-              style={[s.row, !item.read_at && s.unread]}
-              onPress={() => !item.read_at && void read(item.id)}
-            >
-              <View style={s.icon}>
+              leading={
                 <AntDesign
-                  name={
-                    item.type.includes("FRIEND")
-                      ? "team"
-                      : item.type.includes("SETTLEMENT")
-                        ? "swap"
-                        : "dollar"
-                  }
-                  size={17}
-                  color={colors.teal}
+                  name={iconFor(item.type)}
+                  size={18}
+                  color={colors.primaryStrong}
                 />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={s.title}>{item.title}</Text>
-                <Text style={s.body}>{item.body}</Text>
-                <Text style={s.when}>{shortDateTime(item.created_at)}</Text>
-              </View>
-              {!item.read_at ? <View style={s.dot} /> : null}
-            </Pressable>
-          ))}
-          {!items.length ? (
-            <Empty
-              icon="bell"
-              title="Your inbox is clear"
-              text="New updates will appear here."
+              }
+              title={item.title}
+              meta={item.body}
+              trailing={
+                <Stack gap={1} align="flex-end">
+                  <Text style={s.when}>{shortDateTime(item.created_at)}</Text>
+                  {!item.read_at ? <Badge tone="brand">New</Badge> : null}
+                </Stack>
+              }
+              onPress={item.read_at ? undefined : () => void read(item.id)}
+              chevron={false}
+              accessibilityLabel={`${item.title}, ${item.body}${
+                item.read_at ? "" : ", unread"
+              }`}
+              last={i === items.length - 1}
             />
-          ) : null}
-        </Card>
-      )}
+          ))
+        ) : (
+          <EmptyState
+            icon="bell"
+            title="Your inbox is clear"
+            text="New updates will appear here."
+          />
+        )}
+      </Card>
     </Screen>
   );
 }
-const s = StyleSheet.create({
-  row: {
-    flexDirection: "row",
-    gap: 11,
-    paddingVertical: 12,
-    alignItems: "center",
-    borderBottomWidth: 1,
-    borderColor: colors.line,
-  },
-  unread: {
-    backgroundColor: colors.unread,
-    marginHorizontal: -8,
-    paddingHorizontal: 8,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: colors.line,
-  },
-  icon: {
-    width: 36,
-    height: 36,
-    borderRadius: 12,
-    backgroundColor: colors.sage,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  title: { color: colors.ink, fontSize: 13, fontWeight: "800" },
-  body: { color: colors.muted, fontSize: 11, marginTop: 2 },
-  when: { color: colors.muted, fontSize: 9, marginTop: 4 },
-  dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.teal },
-});

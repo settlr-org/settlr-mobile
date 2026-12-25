@@ -87,16 +87,14 @@ appId: com.settlr.app
     visible: "Home"
     timeout: 5000
 - takeScreenshot: 12b-home-after-expense-back
-- tapOn: "View groups"
+- tapOn:
+    id: "home-see-groups"
 - extendedWaitUntil:
     visible: "Your groups"
     timeout: 10000
 - takeScreenshot: 13-home-view-groups
-- tapOn: "Home"
-- extendedWaitUntil:
-    visible: "Home"
-    timeout: 5000
-- tapOn: "New group"
+- tapOn:
+    id: "groups-create"
 - extendedWaitUntil:
     visible: "New group"
     timeout: 5000
@@ -229,7 +227,10 @@ appId: com.settlr.app
 - pressKey: Back
 - tapOn: "Groups"
 - tapOn: "Home"
-- tapOn: "Personal"
+- tapOn:
+    id: "tab-more"
+- tapOn:
+    id: "more-personal"
 - extendedWaitUntil:
     visible: "Personal"
     timeout: 10000
@@ -267,7 +268,8 @@ appId: com.settlr.app
 # ──────────────────────────────────────────────────────────────
 - tapOn: "More"
 - extendedWaitUntil:
-    visible: "Everything else in your Settlr workspace."
+    visible:
+      id: "more-friends"
     timeout: 5000
 - takeScreenshot: 60-more-hub
 # Profile -> Settings
