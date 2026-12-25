@@ -1,26 +1,34 @@
 import AntDesign from "@expo/vector-icons/AntDesign";
-import { Link, useFocusEffect } from "expo-router";
-import { useCallback, useState } from "react";
-import {
-  ActivityIndicator,
-  Pressable,
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { router } from "expo-router";
+import { ScrollView, Text, View } from "react-native";
 import { apiFetch } from "../../src/api";
+import { useScreenData } from "../../src/screenData";
 import { useSession } from "../../src/session";
-import { colors, shadow, type } from "../../src/theme";
-import { initials, money } from "../../src/types";
+import type { Balance, GroupBalance } from "../../src/types";
+import {
+  Amount,
+  Avatar,
+  Button,
+  Card,
+  createStyles,
+  EmptyState,
+  ErrorNotice,
+  ErrorState,
+  formatAmount,
+  Header,
+  LinkText,
+  ListRow,
+  radius,
+  Screen,
+  Section,
+  SkeletonRows,
+  space,
+  Stack,
+  Stat,
+  type,
+  useTheme,
+} from "../../src/ui";
 
-type Balance = {
-  summary: { you_are_owed: number; you_owe: number; net_balance: number };
-  currency: string;
-  data: unknown[];
-};
 type Activity = {
   id: string;
   type: string;
@@ -28,6 +36,8 @@ type Activity = {
   group_id?: string;
   payload?: { description?: string };
 };
+type Group = { id: string; name: string; currency: string; group_type: string };
+
 const readableType = (value: string) =>
   value
     .toLowerCase()
@@ -38,28 +48,60 @@ const shortDate = (value: string) =>
     month: "short",
     day: "numeric",
   });
-type Group = { id: string; name: string; currency: string; group_type: string };
-const fmt = (n: number, c = "NPR") => money(n, c);
 
-function netSentence(net: number, c: string) {
-  if (net > 0) return `You are owed ${fmt(net, c)} in total`;
-  if (net < 0) return `You owe ${fmt(Math.abs(net), c)} in total`;
+function netSentence(net: number, currency: string) {
+  if (net > 0) return `You are owed ${formatAmount(net, currency)} in total`;
+  if (net < 0)
+    return `You owe ${formatAmount(Math.abs(net), currency)} in total`;
   return "All settled — no one owes anything";
 }
 
+function greeting() {
+  const hour = new Date().getHours();
+  if (hour < 12) return "Good morning";
+  if (hour < 18) return "Good afternoon";
+  return "Good evening";
+}
+
+const activityIcon = (kind: string) =>
+  kind.includes("SETTLE") || kind.includes("PAY")
+    ? "swap"
+    : kind.includes("EXPENSE")
+      ? "wallet"
+      : "team";
+
+const useStyles = createStyles((c) => ({
+  bandEyebrow: {
+    ...type.caption,
+    color: c.bandEyebrow,
+    textTransform: "uppercase",
+  },
+  bandSentence: { ...type.body, fontWeight: "600", color: c.bandText },
+  bandMeta: { ...type.meta, color: c.bandMuted },
+  bandLine: { height: 1, backgroundColor: c.bandLine },
+  strip: { gap: space[3], paddingRight: space[4] },
+  stripCard: { width: 168, gap: space[3] },
+  stripName: { ...type.body, fontWeight: "600", color: c.ink },
+  stripMeta: { ...type.meta, color: c.muted },
+  iconSquare: {
+    width: 36,
+    height: 36,
+    borderRadius: radius.sm,
+    backgroundColor: c.brandSoft,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  walletTitle: { ...type.heading, color: c.ink },
+  walletMeta: { ...type.meta, color: c.muted },
+}));
+
 export default function Home() {
   const { user } = useSession();
-  const [balance, setBalance] = useState<Balance>();
-  const [groups, setGroups] = useState<Group[]>([]);
-  const [groupCount, setGroupCount] = useState(0);
-  const [activity, setActivity] = useState<Activity[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-  const [refreshing, setRefreshing] = useState(false);
-  const load = useCallback(async () => {
-    setError("");
-    try {
-      const [b, g, a] = await Promise.all([
+  const { colors } = useTheme();
+  const s = useStyles();
+  const { data, loading, error, reload } = useScreenData(
+    async () => {
+      const [balance, groups, activity] = await Promise.all([
         apiFetch<Balance>("/api/v1/me/balances"),
         apiFetch<{ data: Group[] }>("/api/v1/groups").catch(() => ({
           data: [] as Group[],
@@ -68,533 +110,261 @@ export default function Home() {
           () => ({ data: [] as Activity[] }),
         ),
       ]);
-      setBalance(b);
-      setGroupCount(g.data.length);
-      setGroups(g.data.slice(0, 4));
-      setActivity(a.data);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not load overview.");
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, []);
-  useFocusEffect(
-    useCallback(() => {
-      void load();
-    }, [load]),
+      return {
+        balance,
+        groupCount: groups.data.length,
+        groups: groups.data.slice(0, 4),
+        activity: activity.data,
+      };
+    },
+    [],
+    "Could not load overview.",
   );
-  const onRefresh = useCallback(() => {
-    setRefreshing(true);
-    void load();
-  }, [load]);
+
+  const name = user?.name || "You";
+  const header = (
+    <Header
+      eyebrow={`${greeting()}, ${name}`}
+      title="Home"
+      action={
+        <View accessible accessibilityLabel={`Signed in as ${name}`}>
+          <Avatar name={name} size={40} tone="brand" />
+        </View>
+      }
+    />
+  );
 
   if (loading)
     return (
-      <SafeAreaView style={s.safe}>
-        <View style={s.loadingWrap}>
-          <ActivityIndicator color={colors.teal} />
-          <Text style={s.muted}>Loading overview…</Text>
-        </View>
-      </SafeAreaView>
+      <Screen>
+        {header}
+        <Card flush>
+          <SkeletonRows count={4} />
+        </Card>
+      </Screen>
     );
-  const c = balance?.currency || "NPR";
-  const net = balance?.summary.net_balance || 0;
-  const owed = balance?.summary.you_are_owed || 0;
-  const owe = balance?.summary.you_owe || 0;
+  if (!data)
+    return (
+      <Screen onRefresh={reload}>
+        {header}
+        <ErrorState message={error} retry={() => void reload()} />
+      </Screen>
+    );
+
+  const { balance, groups, groupCount, activity } = data;
+  const currency = balance.currency || "NPR";
+  const net = balance.summary.net_balance || 0;
+  const owed = balance.summary.you_are_owed || 0;
+  const owe = balance.summary.you_owe || 0;
+  const groupBalances = Object.fromEntries(
+    (balance.data ?? []).map((row: GroupBalance) => [row.group_id, row]),
+  ) as Record<string, GroupBalance>;
 
   return (
-    <SafeAreaView style={s.safe}>
-      <ScrollView
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={onRefresh}
-            tintColor={colors.teal}
+    <Screen onRefresh={reload} testID="home">
+      {header}
+      {error ? (
+        <ErrorNotice message={error} retry={() => void reload()} />
+      ) : null}
+
+      <Card tone="band" hero accessibilityLabel={netSentence(net, currency)}>
+        <Stack gap={2}>
+          <Stack row align="center" justify="space-between">
+            <Text style={s.bandEyebrow}>NET BALANCE</Text>
+            <AntDesign name="wallet" size={18} color={colors.bandMuted} />
+          </Stack>
+          <Amount
+            minor={net}
+            currency={currency}
+            size="display"
+            sign="always"
+            onBand
+            testID="home-net"
           />
-        }
-        contentContainerStyle={s.page}
-        showsVerticalScrollIndicator={false}
-      >
-        <View style={s.header}>
-          <View style={{ flex: 1, minWidth: 0 }}>
-            <Text style={s.eyebrow}>SETTLR WORKSPACE</Text>
-            <Text style={s.title}>Home</Text>
-            <Text style={s.subtle} numberOfLines={1}>
-              Track who owes whom, clearly.
-            </Text>
-          </View>
-          <View
-            style={s.avatar}
-            accessibilityLabel={`Signed in as ${user?.name || "You"}`}
-          >
-            <Text style={s.avatarText}>{initials(user?.name || "You")}</Text>
-          </View>
-        </View>
-        {error ? (
-          <View style={s.errorBox}>
-            <Text style={s.errorText}>{error}</Text>
-            <Pressable onPress={() => void load()} hitSlop={8}>
-              <Text style={s.errorLink}>Try again</Text>
-            </Pressable>
-          </View>
-        ) : null}
-        <View style={s.hero} accessible accessibilityRole="header">
-          <View style={s.heroTop}>
-            <Text style={s.heroLabel}>NET POSITION</Text>
-            <View style={[s.heroIcon, { backgroundColor: colors.teal }]}>
-              <AntDesign name="wallet" size={18} color={colors.white} />
-            </View>
-          </View>
-          <Text
-            style={[
-              s.heroAmount,
-              net < 0 && s.amountNegative,
-              net > 0 && s.amountPositive,
-            ]}
-            numberOfLines={1}
-            adjustsFontSizeToFit
-          >
-            {fmt(Math.abs(net), c)}
-          </Text>
-          <Text style={s.heroSentence}>{netSentence(net, c)}</Text>
-          <Text style={s.heroMeta}>
+          <Text style={s.bandSentence}>{netSentence(net, currency)}</Text>
+          <Text style={s.bandMeta}>
             Across {groupCount} active group{groupCount === 1 ? "" : "s"}
           </Text>
-          <View style={s.split}>
-            <View style={s.splitItem}>
-              <Text style={s.miniLabel}>YOU ARE OWED</Text>
-              <Text style={s.positive} numberOfLines={1} adjustsFontSizeToFit>
-                {fmt(owed, c)}
-              </Text>
-              <Text style={s.splitHelp}>Others owe you</Text>
-            </View>
-            <View style={s.splitDivider} />
-            <View style={s.splitItem}>
-              <Text style={s.miniLabel}>YOU OWE</Text>
-              <Text
-                style={[s.negative, s.negativeLarge]}
-                numberOfLines={1}
-                adjustsFontSizeToFit
-              >
-                {fmt(owe, c)}
-              </Text>
-              <Text style={s.splitHelp}>You owe others</Text>
-            </View>
-          </View>
-        </View>
-
-        <View style={s.actions}>
-          <Quick
-            href="/add"
-            icon="plus"
-            label="Add expense"
-            hint="Split with group"
-            primary
+        </Stack>
+        <View style={[s.bandLine, { marginVertical: space[4] }]} />
+        <Stack row gap={4}>
+          <Stat
+            label="You are owed"
+            hint="Others owe you"
+            onBand
+            style={{ flex: 1 }}
+            value={
+              <Amount
+                minor={owed}
+                currency={currency}
+                size="title"
+                onBand
+                testID="home-owed"
+              />
+            }
           />
-          <Quick
-            href="/(tabs)/wallet"
-            icon="wallet"
-            label="Wallet"
-            hint="Accounts · budgets"
+          <Stat
+            label="You owe"
+            hint="You owe others"
+            onBand
+            style={{ flex: 1 }}
+            value={
+              <Amount
+                minor={owe}
+                currency={currency}
+                size="title"
+                onBand
+                testID="home-owe"
+              />
+            }
           />
-        </View>
+        </Stack>
+      </Card>
 
-        <View style={s.sectionHead}>
-          <Text style={s.section}>Recent activity</Text>
-          <Link href="/(tabs)/activity" asChild>
-            <Pressable hitSlop={8}>
-              <Text style={s.sectionLink}>View all</Text>
-            </Pressable>
-          </Link>
-        </View>
-        {activity.length ? (
-          activity.slice(0, 3).map((ev) => (
-            <View key={ev.id} style={s.activityRow} accessible>
-              <View style={s.activityIcon}>
-                <AntDesign
-                  name={
-                    ev.type.includes("SETTLE") || ev.type.includes("PAY")
-                      ? "swap"
-                      : ev.type.includes("EXPENSE")
-                        ? "wallet"
-                        : "team"
-                  }
-                  size={14}
-                  color={colors.teal}
-                />
-              </View>
-              <View style={{ flex: 1, minWidth: 0 }}>
-                <Text style={s.cardTitle} numberOfLines={1}>
-                  {ev.payload?.description || readableType(ev.type)}
-                </Text>
-                <Text style={s.cardSubtitle} numberOfLines={1}>
-                  {ev.payload?.description ? `${readableType(ev.type)} · ` : ""}
-                  {shortDate(ev.created_at)}
-                </Text>
-              </View>
-            </View>
-          ))
-        ) : (
-          <View style={s.card}>
-            <Text style={s.cardSubtitle}>
-              No recent activity — add an expense to get started.
-            </Text>
-          </View>
-        )}
-
-        <View style={s.sectionHead}>
-          <Text style={s.section}>Active groups</Text>
-          <Link href="/(tabs)/groups" asChild>
-            <Pressable hitSlop={8}>
-              <Text style={s.sectionLink}>View all</Text>
-            </Pressable>
-          </Link>
-        </View>
-        {groups.length ? (
-          groups.map((g) => (
-            <Link key={g.id} href={`/groups/${g.id}`} asChild>
-              <Pressable style={s.card} accessibilityRole="button">
-                <View style={s.friend}>
-                  <AntDesign
-                    name={g.group_type === "TRIP" ? "environment" : "team"}
-                    size={16}
-                    color={colors.teal}
+      {groupCount === 0 ? (
+        <Card>
+          <EmptyState
+            icon="team"
+            title="Create your first group"
+            text="Start with a home, a trip or any shared expense. Add members, then record your first expense."
+            action={
+              <Button
+                label="New group"
+                variant="primary"
+                icon="plus"
+                onPress={() => router.push("/(tabs)/groups?new=1")}
+                testID="home-new-group"
+              />
+            }
+            testID="home-empty"
+          />
+        </Card>
+      ) : (
+        <Section
+          title="Groups"
+          action={
+            <LinkText
+              label="See all"
+              onPress={() => router.push("/(tabs)/groups")}
+              testID="home-see-groups"
+            />
+          }
+        >
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={s.strip}
+            style={{ marginRight: -space[4] }}
+          >
+            {groups.map((group) => {
+              const row = groupBalances[group.id];
+              const minor = row?.balance ?? 0;
+              return (
+                <Card
+                  key={group.id}
+                  style={s.stripCard}
+                  onPress={() => router.push(`/groups/${group.id}`)}
+                  accessibilityLabel={`${group.name}, ${group.group_type} ${group.currency}`}
+                  testID={`home-group-${group.id}`}
+                >
+                  <View style={s.iconSquare}>
+                    <AntDesign
+                      name={
+                        group.group_type === "TRIP" ? "environment" : "team"
+                      }
+                      size={16}
+                      color={colors.primaryStrong}
+                    />
+                  </View>
+                  <View>
+                    <Text style={s.stripName} numberOfLines={1}>
+                      {group.name}
+                    </Text>
+                    <Text style={s.stripMeta} numberOfLines={1}>
+                      {group.group_type} · {group.currency}
+                    </Text>
+                  </View>
+                  <Amount
+                    minor={minor}
+                    currency={row?.currency || group.currency}
+                    tone="auto"
+                    sign="always"
                   />
-                </View>
-                <View style={{ flex: 1, minWidth: 0 }}>
-                  <Text style={s.cardTitle} numberOfLines={1}>
-                    {g.name}
-                  </Text>
-                  <Text style={s.cardSubtitle} numberOfLines={1}>
-                    {g.group_type} · {g.currency}
-                  </Text>
-                </View>
-                <AntDesign name="right" size={12} color={colors.muted} />
-              </Pressable>
-            </Link>
-          ))
+                </Card>
+              );
+            })}
+          </ScrollView>
+        </Section>
+      )}
+
+      <Section
+        title="Recent"
+        action={
+          <LinkText
+            label="See all"
+            onPress={() => router.push("/(tabs)/activity")}
+            testID="home-see-activity"
+          />
+        }
+      >
+        {activity.length ? (
+          <Card flush>
+            {activity.map((event, i) => (
+              <ListRow
+                key={event.id}
+                leading={
+                  <View style={s.iconSquare}>
+                    <AntDesign
+                      name={activityIcon(event.type)}
+                      size={14}
+                      color={colors.primaryStrong}
+                    />
+                  </View>
+                }
+                title={event.payload?.description || readableType(event.type)}
+                meta={`${event.payload?.description ? `${readableType(event.type)} · ` : ""}${shortDate(event.created_at)}`}
+                last={i === activity.length - 1}
+              />
+            ))}
+          </Card>
         ) : (
-          <View style={s.card}>
-            <Text style={s.cardSubtitle}>
-              No groups yet — create one to start splitting.
+          <Card>
+            <EmptyState
+              icon="bars"
+              title="No recent activity"
+              text="Add an expense to get started."
+              action={
+                <Button
+                  label="Add expense"
+                  variant="primary"
+                  icon="plus"
+                  onPress={() => router.push("/add")}
+                  testID="quick-add-expense"
+                />
+              }
+            />
+          </Card>
+        )}
+      </Section>
+
+      <Card
+        onPress={() => router.push("/(tabs)/wallet")}
+        accessibilityLabel="Wallet, accounts and budgets"
+        testID="quick-wallet"
+      >
+        <Stack row align="center" gap={3}>
+          <View style={s.iconSquare}>
+            <AntDesign name="wallet" size={16} color={colors.primaryStrong} />
+          </View>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={s.walletTitle}>Wallet</Text>
+            <Text style={s.walletMeta} numberOfLines={1}>
+              Accounts · budgets · planned payments
             </Text>
           </View>
-        )}
-      </ScrollView>
-    </SafeAreaView>
+          <AntDesign name="right" size={13} color={colors.muted} />
+        </Stack>
+      </Card>
+    </Screen>
   );
 }
-function Quick({
-  href,
-  icon,
-  label,
-  hint,
-  primary,
-}: {
-  href: "/add" | "/(tabs)/groups" | "/(tabs)/groups?new=1" | "/(tabs)/wallet";
-  icon: string;
-  label: string;
-  hint?: string;
-  primary?: boolean;
-}) {
-  return (
-    <Pressable
-      testID={`quick-${label.toLowerCase().replace(/\s+/g, "-")}`}
-      onPress={() => {
-        // eslint-disable-next-line @typescript-eslint/no-require-imports
-        const { router } = require("expo-router");
-        router.push(href);
-      }}
-      style={({ pressed }) => [
-        s.quick,
-        primary && s.quickPrimary,
-        pressed && s.quickPressed,
-      ]}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-    >
-      <View style={[s.quickIcon, primary && s.quickIconPrimary]}>
-        <AntDesign
-          name={icon as never}
-          color={primary ? colors.teal : colors.teal}
-          size={18}
-        />
-      </View>
-      <Text style={[s.quickText, primary && s.quickTextPrimary]}>{label}</Text>
-      {hint ? (
-        <Text style={[s.quickHint, primary && s.quickHintPrimary]}>{hint}</Text>
-      ) : null}
-    </Pressable>
-  );
-}
-
-const s = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: colors.cream },
-  loadingWrap: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 12,
-    padding: 24,
-  },
-  page: { padding: 12, paddingBottom: 72, gap: 10 },
-  header: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "flex-start",
-    gap: 8,
-    marginBottom: 2,
-  },
-  eyebrow: {
-    fontSize: 10,
-    letterSpacing: 1.6,
-    color: colors.teal,
-    fontWeight: "800",
-    textTransform: "uppercase",
-  },
-  title: {
-    fontFamily: type.title,
-    fontSize: 22,
-    color: colors.ink,
-    marginTop: 4,
-    lineHeight: 28,
-  },
-  subtle: { fontSize: 12, color: colors.muted, marginTop: 4, lineHeight: 16 },
-  avatar: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
-    backgroundColor: colors.teal,
-    alignItems: "center",
-    justifyContent: "center",
-    flexShrink: 0,
-  },
-  avatarText: { color: colors.white, fontSize: 12, fontWeight: "800" },
-  errorBox: {
-    backgroundColor: colors.coralSoft,
-    borderColor: colors.dangerBorder,
-    borderWidth: 1,
-    borderRadius: 12,
-    padding: 12,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 12,
-  },
-  errorText: { color: colors.coral, fontSize: 12, flex: 1, lineHeight: 16 },
-  errorLink: { color: colors.teal, fontSize: 12, fontWeight: "800" },
-  hero: {
-    backgroundColor: colors.paper,
-    borderWidth: 1,
-    borderColor: colors.line,
-    borderRadius: 18,
-    padding: 14,
-    gap: 4,
-    ...shadow,
-  },
-  heroTop: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-  },
-  heroIcon: {
-    width: 28,
-    height: 28,
-    borderRadius: 10,
-    backgroundColor: colors.sage,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  heroLabel: {
-    fontSize: 10,
-    letterSpacing: 1.4,
-    color: colors.muted,
-    fontWeight: "800",
-  },
-  heroAmount: {
-    fontFamily: type.title,
-    color: colors.ink,
-    fontSize: 28,
-    lineHeight: 32,
-    marginTop: 8,
-  },
-  amountPositive: { color: colors.teal },
-  amountNegative: { color: colors.coral },
-  heroSentence: {
-    fontSize: 12,
-    fontWeight: "700",
-    color: colors.ink,
-    marginTop: 2,
-    lineHeight: 16,
-  },
-  heroMeta: { fontSize: 11, color: colors.muted, lineHeight: 16, marginTop: 2 },
-  muted: { fontSize: 11, color: colors.muted, lineHeight: 15 },
-  split: {
-    borderTopWidth: 1,
-    borderTopColor: colors.line,
-    marginTop: 10,
-    paddingTop: 10,
-    flexDirection: "row",
-    alignItems: "stretch",
-  },
-  splitItem: { flex: 1, gap: 4 },
-  splitDivider: {
-    width: 1,
-    backgroundColor: colors.line,
-    marginHorizontal: 12,
-  },
-  miniLabel: {
-    fontSize: 9,
-    letterSpacing: 1.2,
-    color: colors.muted,
-    fontWeight: "800",
-  },
-  positive: {
-    color: colors.teal,
-    fontWeight: "800",
-    fontSize: 14,
-    marginTop: 2,
-  },
-  negative: {
-    color: colors.coral,
-    fontWeight: "800",
-    fontSize: 14,
-    marginTop: 2,
-  },
-  negativeLarge: { fontSize: 14 },
-  splitHelp: { fontSize: 10, color: colors.muted, marginTop: 1 },
-  actions: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 8,
-    justifyContent: "space-between",
-  },
-  quick: {
-    width: "48%",
-    backgroundColor: colors.paper,
-    borderWidth: 1,
-    borderColor: colors.line,
-    borderRadius: 14,
-    paddingVertical: 12,
-    paddingHorizontal: 10,
-    alignItems: "center",
-    gap: 6,
-    minHeight: 80,
-    justifyContent: "center",
-  },
-  quickPrimary: {
-    backgroundColor: colors.teal,
-    borderColor: colors.teal,
-    ...shadow,
-    elevation: 3,
-  },
-  quickPressed: { opacity: 0.92, transform: [{ scale: 0.99 }] },
-  quickIcon: {
-    width: 28,
-    height: 28,
-    borderRadius: 10,
-    backgroundColor: colors.sage,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  quickIconPrimary: { backgroundColor: colors.white },
-  quickText: {
-    fontSize: 11,
-    color: colors.ink,
-    fontWeight: "800",
-    textAlign: "center",
-  },
-  quickTextPrimary: { color: colors.white },
-  quickHint: {
-    fontSize: 10,
-    color: colors.muted,
-    textAlign: "center",
-    lineHeight: 12,
-  },
-  quickHintPrimary: { color: colors.onPrimaryMuted },
-  sectionHead: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "baseline",
-    marginTop: 2,
-    marginBottom: 2,
-  },
-  section: { fontFamily: type.title, fontSize: 18, color: colors.ink },
-  sectionMeta: { fontSize: 11, color: colors.muted, fontWeight: "600" },
-  sectionLink: { fontSize: 11, color: colors.teal, fontWeight: "700" },
-  activityRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    paddingVertical: 10,
-    borderTopWidth: 1,
-    borderTopColor: colors.line,
-  },
-  activityIcon: {
-    width: 32,
-    height: 32,
-    borderRadius: 10,
-    backgroundColor: colors.sage,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  card: {
-    backgroundColor: colors.paper,
-    borderWidth: 1,
-    borderColor: colors.line,
-    borderRadius: 14,
-    padding: 10,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    minHeight: 56,
-  },
-  cardTitle: {
-    fontSize: 12,
-    fontWeight: "800",
-    color: colors.ink,
-  },
-  cardSubtitle: { fontSize: 11, color: colors.muted, marginTop: 2 },
-  friend: {
-    width: 34,
-    height: 34,
-    borderRadius: 10,
-    backgroundColor: colors.sage,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  friendText: { fontSize: 11, fontWeight: "800", color: colors.teal },
-  checkBadge: {
-    width: 24,
-    height: 24,
-    borderRadius: 8,
-    backgroundColor: colors.sage,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  empty: {
-    backgroundColor: colors.paper,
-    borderRadius: 14,
-    padding: 20,
-    alignItems: "center",
-    gap: 8,
-    borderWidth: 1,
-    borderColor: colors.line,
-  },
-  emptyIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
-    backgroundColor: colors.sage,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  emptyTitle: { fontFamily: type.title, fontSize: 15, color: colors.ink },
-  emptyText: {
-    fontSize: 12,
-    color: colors.muted,
-    textAlign: "center",
-    lineHeight: 16,
-  },
-});

@@ -2,13 +2,16 @@ import { router, useFocusEffect } from "expo-router";
 import { useCallback } from "react";
 import {
   Card,
-  Empty,
+  EmptyState,
   ErrorNotice,
-  Loading,
-  PageTitle,
+  ErrorState,
+  Header,
   Screen,
+  SkeletonRows,
+  Stack,
 } from "../../src/ui";
-import { AccountTile, useWalletRefs } from "../../src/wallet-ui";
+import { useWalletRefs } from "../../src/wallet/data";
+import { AccountTile } from "../../src/wallet/ui";
 
 export default function ArchivedAccounts() {
   const { refs, error, reload } = useWalletRefs();
@@ -19,30 +22,44 @@ export default function ArchivedAccounts() {
   );
   const archived = (refs?.accounts ?? []).filter((a) => a.archived);
   return (
-    <Screen>
-      <PageTitle
+    <Screen
+      onRefresh={async () => {
+        await reload();
+      }}
+    >
+      <Header
         back
         eyebrow="WALLET"
         title="Archived accounts"
         description="Closed accounts that still hold their history."
       />
-      {error ? (
+      {error && refs ? (
         <ErrorNotice message={error} retry={() => void reload()} />
       ) : null}
-      <Card>
-        {!refs && !error ? <Loading /> : null}
-        {refs && !archived.length ? (
-          <Empty icon="inbox" title="Nothing archived" />
-        ) : null}
+      {error && !refs ? (
+        <ErrorState message={error} retry={() => void reload()} />
+      ) : null}
+      {!refs && !error ? (
+        <Card flush>
+          <SkeletonRows count={3} />
+        </Card>
+      ) : null}
+      {refs && !archived.length ? (
+        <Card>
+          <EmptyState icon="inbox" title="Nothing archived" />
+        </Card>
+      ) : null}
+      <Stack gap={3}>
         {archived.map((account) => (
           <AccountTile
             key={account.id}
             account={account}
+            wide
             hidden={refs?.settings.hide_balance}
             onPress={() => router.push(`/wallet/account/${account.id}`)}
           />
         ))}
-      </Card>
+      </Stack>
     </Screen>
   );
 }

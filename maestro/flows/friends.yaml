@@ -9,11 +9,14 @@ appId: com.settlr.app
 - extendedWaitUntil:
     visible: "Home"
     timeout: 10000
-- tapOn: "More"
+- tapOn:
+    id: "tab-more"
 - extendedWaitUntil:
-    visible: "Everything else in your Settlr workspace."
+    visible:
+      id: "more-friends"
     timeout: 5000
-- tapOn: "Friends"
+- tapOn:
+    id: "more-friends"
 - extendedWaitUntil:
     visible: "Find people"
     timeout: 5000
@@ -64,7 +67,7 @@ appId: com.settlr.app
       text: "Maestro Core"
     direction: DOWN
     timeout: 5000
-- tapOn: "Reject Maestro Core"
+- tapOn: "Decline Maestro Core"
 - extendedWaitUntil:
-    notVisible: "Reject Maestro Core"
+    notVisible: "Decline Maestro Core"
     timeout: 10000

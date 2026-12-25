@@ -1,18 +1,27 @@
-import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
-import { useCallback, useState } from "react";
-import { Linking, StyleSheet, Text, View } from "react-native";
+import { router, useLocalSearchParams } from "expo-router";
+import { useState } from "react";
+import { Linking, Text, View } from "react-native";
 import { apiFetch } from "../../src/api";
-import { colors } from "../../src/theme";
+import { useScreenData } from "../../src/screenData";
 import {
+  Amount,
+  Avatar,
   Button,
   Card,
   ConfirmAction,
   ErrorNotice,
-  Loading,
-  PageTitle,
+  ErrorState,
+  Header,
+  ListRow,
   Screen,
+  Section,
+  SkeletonRows,
+  Stack,
+  createStyles,
+  space,
+  type,
 } from "../../src/ui";
-import { initials, money } from "../../src/types";
+
 type Person = { id: string; name: string; email?: string };
 type Ledger = {
   group_id: string;
@@ -25,54 +34,53 @@ type Payment = {
   payment_handle?: string;
   bank_qr_url?: string;
 };
+
+const useStyles = createStyles((c) => ({
+  hero: { flexDirection: "row", alignItems: "center", gap: space[4] },
+  heroCopy: { flex: 1, minWidth: 0, gap: 2 },
+  name: { ...type.title, color: c.ink },
+  meta: { ...type.meta, color: c.muted },
+  label: { ...type.meta, fontWeight: "600", color: c.ink },
+  balance: { gap: space[1], marginTop: space[4] },
+}));
+
+const balanceSentence = (balance: number, name: string) =>
+  balance > 0
+    ? `${name} owes you`
+    : balance < 0
+      ? `You owe ${name}`
+      : "You are settled up";
+
 export default function FriendDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const [person, setPerson] = useState<Person>();
-  const [ledger, setLedger] = useState<Ledger>();
-  const [payment, setPayment] = useState<Payment>();
+  const s = useStyles();
   const [error, setError] = useState("");
-  const [loading, setLoading] = useState(true);
   const [requested, setRequested] = useState(false);
   const [busy, setBusy] = useState(false);
-  const load = useCallback(async () => {
-    try {
-      const p = await apiFetch<Person>(`/api/v1/users/${id}`);
-      setPerson(p);
+  const {
+    data,
+    loading,
+    error: loadError,
+    reload: load,
+  } = useScreenData(
+    async () => {
+      const person = await apiFetch<Person>(`/api/v1/users/${id}`);
       const [l, pay] = await Promise.allSettled([
         apiFetch<Ledger>(`/api/v1/friends/${id}/ledger`),
         apiFetch<Payment>(`/api/v1/users/${id}/payment-info`),
       ]);
-      setLedger(l.status === "fulfilled" ? l.value : undefined);
-      setPayment(pay.status === "fulfilled" ? pay.value : undefined);
-      setError("");
-    } catch (cause) {
-      setError(
-        cause instanceof Error ? cause.message : "Could not load friend.",
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, [id]);
-  useFocusEffect(
-    useCallback(() => {
-      void load();
-    }, [load]),
+      return {
+        person,
+        ledger: l.status === "fulfilled" ? l.value : undefined,
+        payment: pay.status === "fulfilled" ? pay.value : undefined,
+      };
+    },
+    [id],
+    "Could not load friend.",
   );
-  if (loading)
-    return (
-      <Screen>
-        <Loading />
-      </Screen>
-    );
-  if (!person)
-    return (
-      <Screen>
-        <ErrorNotice
-          message={error || "Person not found."}
-          retry={() => void load()}
-        />
-      </Screen>
-    );
+  const person = data?.person;
+  const ledger = data?.ledger;
+  const payment = data?.payment;
 
   const requestFriend = async () => {
     if (busy || requested) return;
@@ -90,124 +98,207 @@ export default function FriendDetail() {
     }
   };
 
-  return (
-    <Screen>
-      <PageTitle
-        back
-        eyebrow={ledger ? "CONNECTED FRIEND" : "SETTLR MEMBER"}
-        title={person.name}
-        description={
-          ledger
-            ? person.email || "Direct shared ledger"
-            : "Send a request to share a direct ledger."
-        }
+  if (loading && !person)
+    return (
+      <Screen>
+        <Header back small title="Friend" />
+        <Card flush>
+          <SkeletonRows count={3} />
+        </Card>
+      </Screen>
+    );
+  if (!person) {
+    // A missing record gets a way back instead of Retry.
+    const notFound = !loadError || /not found/i.test(loadError);
+    return (
+      <Screen>
+        <Header back small title="Friend" />
+        <ErrorState
+          message={loadError || "Person not found."}
+          retry={notFound ? undefined : () => void load()}
+          back={{
+            label: "Back to friends",
+            onPress: () =>
+              notFound ? router.replace("/(tabs)/friends") : router.back(),
+          }}
+        />
+      </Screen>
+    );
+  }
+
+  const primary = ledger ? (
+    ledger.group_id ? (
+      <Button
+        testID="friend-open-ledger"
+        label="Open ledger"
+        variant="primary"
+        icon="swap"
+        full
+        onPress={() => router.push(`/groups/${ledger.group_id}`)}
       />
-      <Card>
-        <View style={s.profileRow}>
-          <View style={s.avatar}>
-            <Text style={s.avatarText}>{initials(person.name)}</Text>
-          </View>
-          <View style={s.profileCopy}>
-            <Text style={s.section} numberOfLines={1}>
+    ) : undefined
+  ) : (
+    <Button
+      testID="friend-request"
+      label={requested ? "Request sent" : "Add friend"}
+      variant="primary"
+      icon="user-add"
+      full
+      loading={busy}
+      disabled={requested}
+      onPress={() => void requestFriend()}
+    />
+  );
+
+  return (
+    <Screen onRefresh={load} footer={primary}>
+      <Header
+        back
+        small
+        eyebrow={ledger ? "Connected friend" : "Settlr member"}
+        title={person.name}
+      />
+      {error ? <ErrorNotice message={error} retry={() => void load()} /> : null}
+      {loadError ? (
+        <ErrorNotice message={loadError} retry={() => void load()} />
+      ) : null}
+      <Card hero>
+        <View style={s.hero}>
+          <Avatar name={person.name} size={56} tone="brand" />
+          <View style={s.heroCopy}>
+            <Text style={s.name} numberOfLines={1}>
               {person.name}
             </Text>
             <Text style={s.meta} numberOfLines={1}>
-              {ledger ? "Connected on Settlr" : "Not connected yet"}
+              {ledger
+                ? person.email || "Connected on Settlr"
+                : "Not connected yet. Send a request to share a direct ledger."}
             </Text>
           </View>
         </View>
         {ledger ? (
-          <>
-            <Text style={s.item}>Direct balance</Text>
-            <Text style={s.balance}>
-              {ledger.balance === undefined
-                ? "No direct balance yet."
-                : money(ledger.balance, ledger.currency)}
-            </Text>
-          </>
-        ) : (
-          <Button
-            testID="friend-request"
-            label={
-              requested ? "Request sent" : busy ? "Sending…" : "Add friend"
-            }
-            disabled={requested || busy}
-            onPress={() => void requestFriend()}
-          />
-        )}
-        {ledger?.group_id ? (
-          <Button
-            testID="friend-open-ledger"
-            label="Open ledger"
-            onPress={() => router.push(`/groups/${ledger.group_id}`)}
-          />
+          <View style={s.balance}>
+            <Text style={s.label}>Direct balance</Text>
+            {ledger.balance === undefined ? (
+              <Text style={s.meta}>No direct balance yet.</Text>
+            ) : (
+              <>
+                <Amount
+                  minor={ledger.balance}
+                  currency={ledger.currency || "NPR"}
+                  tone="auto"
+                  sign="auto"
+                  size="display"
+                />
+                <Text style={s.meta}>
+                  {balanceSentence(ledger.balance, person.name)}
+                  {ledger.group_name ? ` · ${ledger.group_name}` : ""}
+                </Text>
+              </>
+            )}
+          </View>
         ) : null}
       </Card>
       {ledger ? (
-        <Card>
-          <Text style={s.section}>Payment details</Text>
-          <Text style={s.item}>{payment?.bank_name || "No bank shared"}</Text>
-          <Text style={s.meta}>
-            {payment?.payment_handle || "No payment handle shared"}
-          </Text>
-          {payment?.bank_qr_url ? (
-            <Button
-              testID="friend-payment-qr"
-              label="Open payment QR"
-              secondary
-              onPress={() =>
-                void Linking.openURL(payment.bank_qr_url!).catch(() =>
-                  setError("Could not open this payment QR."),
-                )
+        <Section title="Direct ledger">
+          <Card flush>
+            <ListRow
+              title={ledger.group_name || "Shared ledger"}
+              meta="Direct expenses and settlements between you"
+              trailing={
+                ledger.balance !== undefined ? (
+                  <Amount
+                    minor={ledger.balance}
+                    currency={ledger.currency || "NPR"}
+                    tone="auto"
+                    sign="auto"
+                  />
+                ) : undefined
               }
+              onPress={
+                ledger.group_id
+                  ? () => router.push(`/groups/${ledger.group_id}`)
+                  : undefined
+              }
+              last
             />
-          ) : null}
-        </Card>
+          </Card>
+        </Section>
       ) : null}
       {ledger ? (
-        <Card>
-          <ConfirmAction
-            title="Remove friend?"
-            description="Their direct ledger remains in your history."
-            label="Remove"
-            onConfirm={async () => {
-              await apiFetch(`/api/v1/friends/${id}`, { method: "DELETE" });
-              router.replace("/(tabs)/friends");
-            }}
-          >
-            {(open) => <Button label="Remove friend" danger onPress={open} />}
-          </ConfirmAction>
-          <ConfirmAction
-            title="Block friend?"
-            description="They will no longer be able to send requests."
-            label="Block"
-            onConfirm={async () => {
-              await apiFetch(`/api/v1/friends/${id}/block`, { method: "POST" });
-              router.replace("/(tabs)/friends");
-            }}
-          >
-            {(open) => <Button label="Block friend" danger onPress={open} />}
-          </ConfirmAction>
-        </Card>
+        <Section title="Payment details">
+          <Card flush>
+            <ListRow
+              title={payment?.bank_name || "No bank shared"}
+              meta={payment?.payment_handle || "No payment handle shared"}
+              trailing={
+                payment?.bank_qr_url ? (
+                  <Button
+                    testID="friend-payment-qr"
+                    label="Open payment QR"
+                    size="sm"
+                    icon="qrcode"
+                    onPress={() =>
+                      void Linking.openURL(payment.bank_qr_url!).catch(() =>
+                        setError("Could not open this payment QR."),
+                      )
+                    }
+                  />
+                ) : undefined
+              }
+              last
+            />
+          </Card>
+        </Section>
       ) : null}
-      {error ? <ErrorNotice message={error} retry={() => void load()} /> : null}
+      {ledger ? (
+        <Section title="Danger zone">
+          <Card>
+            <Stack row gap={2}>
+              <ConfirmAction
+                title="Remove friend?"
+                description="Their direct ledger remains in your history."
+                label="Remove"
+                onConfirm={async () => {
+                  await apiFetch(`/api/v1/friends/${id}`, {
+                    method: "DELETE",
+                  });
+                  router.replace("/(tabs)/friends");
+                }}
+              >
+                {(open) => (
+                  <Button
+                    label="Remove friend"
+                    variant="danger"
+                    style={{ flex: 1 }}
+                    onPress={open}
+                  />
+                )}
+              </ConfirmAction>
+              <ConfirmAction
+                title="Block friend?"
+                description="They will no longer be able to send requests."
+                label="Block"
+                onConfirm={async () => {
+                  await apiFetch(`/api/v1/friends/${id}/block`, {
+                    method: "POST",
+                  });
+                  router.replace("/(tabs)/friends");
+                }}
+              >
+                {(open) => (
+                  <Button
+                    label="Block friend"
+                    variant="danger"
+                    style={{ flex: 1 }}
+                    onPress={open}
+                  />
+                )}
+              </ConfirmAction>
+            </Stack>
+          </Card>
+        </Section>
+      ) : null}
     </Screen>
   );
 }
-const s = StyleSheet.create({
-  avatar: {
-    width: 55,
-    height: 55,
-    borderRadius: 18,
-    backgroundColor: colors.teal,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  avatarText: { color: colors.white, fontWeight: "800" },
-  profileRow: { flexDirection: "row", alignItems: "center", gap: 12 },
-  profileCopy: { flex: 1, minWidth: 0 },
-  section: { color: colors.ink, fontFamily: "serif", fontSize: 22 },
-  item: { color: colors.ink, fontSize: 13, fontWeight: "800" },
-  meta: { color: colors.muted, fontSize: 11 },
-  balance: { color: colors.teal, fontSize: 18, fontWeight: "800" },
-});

@@ -1,9 +1,13 @@
 appId: com.settlr.app
 ---
-# Personal spending — add a private expense from the native Personal tab.
+# Personal spending — add a private expense from the Personal screen, which
+# lives under More since the five-tab layout.
 - launchApp:
     clearState: false
-- tapOn: "Personal"
+- tapOn:
+    id: "tab-more"
+- tapOn:
+    id: "more-personal"
 - extendedWaitUntil:
     visible: "Personal"
     timeout: 10000

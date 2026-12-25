@@ -1,33 +1,13 @@
 import AntDesign from "@expo/vector-icons/AntDesign";
-import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
-import { useCallback, useState } from "react";
-import {
-  ActivityIndicator,
-  KeyboardAvoidingView,
-  Modal,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
+import { router, useLocalSearchParams } from "expo-router";
+import { useState } from "react";
+import { Text, View } from "react-native";
 import { apiFetch, apiUpload } from "../../src/api";
+import { ExpenseFields, useExpenseForm } from "../../src/expenseForm";
 import { pickAttachment, shareApiFile } from "../../src/files";
+import { asMissing, useScreenData } from "../../src/screenData";
 import { useSession } from "../../src/session";
-import { colors } from "../../src/theme";
-import {
-  Button,
-  Card,
-  ConfirmAction,
-  Empty,
-  ErrorNotice,
-  Field,
-  Loading,
-  PageTitle,
-  Screen,
-  styles as uiStyles,
-} from "../../src/ui";
+import { asSplitMode, splitValuesOf, toMajor } from "../../src/splits";
 import type {
   Attachment,
   Category,
@@ -36,192 +16,297 @@ import type {
   Group,
   Member,
 } from "../../src/types";
-import { initials, labelize, money } from "../../src/types";
+import { labelize, shortDate } from "../../src/types";
+import {
+  Amount,
+  Avatar,
+  Badge,
+  Button,
+  Card,
+  Chip,
+  ChipRow,
+  createStyles,
+  EmptyState,
+  ErrorNotice,
+  ErrorState,
+  Field,
+  FormActions,
+  Header,
+  IconButton,
+  Input,
+  ListRow,
+  Screen,
+  Section,
+  Sheet,
+  SkeletonRows,
+  space,
+  Stack,
+  type,
+  useConfirm,
+  useSubmit,
+  useTheme,
+  useToast,
+} from "../../src/ui";
+
+type ExpenseData = {
+  expense: Expense;
+  group: Group;
+  members: Member[];
+  categories: Category[];
+  comments: Comment[];
+  attachments: Attachment[];
+};
+
+const MISSING =
+  "This expense is not available. It may have been deleted, or you are no longer in its group.";
+
+const useStyles = createStyles((c) => ({
+  heroMeta: { ...type.meta, color: c.ink, fontWeight: "600" },
+  heroHelp: { ...type.meta, color: c.muted },
+  splitDetail: { ...type.meta, ...type.data, color: c.ink },
+  noteLabel: {
+    ...type.caption,
+    color: c.muted,
+    textTransform: "uppercase",
+    marginBottom: space[1],
+  },
+  note: { ...type.body, color: c.ink },
+  noteEmpty: { ...type.body, color: c.muted },
+  comment: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: space[3],
+    paddingHorizontal: space[4],
+    paddingVertical: space[3],
+  },
+  commentBody: { flex: 1, minWidth: 0, gap: 2 },
+  commentName: { ...type.meta, fontWeight: "600", color: c.ink },
+  commentText: { ...type.body, color: c.ink },
+  commentTime: { ...type.meta, color: c.muted },
+  commentDivider: {
+    height: 1,
+    backgroundColor: c.divider,
+    marginLeft: space[4],
+  },
+}));
 
 export default function ExpenseDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { user } = useSession();
-  const [expense, setExpense] = useState<Expense>();
-  const [group, setGroup] = useState<Group>();
-  const [members, setMembers] = useState<Member[]>([]);
-  const [categories, setCategories] = useState<Category[]>([]);
-  const [comments, setComments] = useState<Comment[]>([]);
-  const [attachments, setAttachments] = useState<Attachment[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-  const [editing, setEditing] = useState(false);
-
-  const load = useCallback(async () => {
-    try {
-      const e = await apiFetch<Expense>(`/api/v1/expenses/${id}`);
-      const [g, m, c, cm, a] = await Promise.all([
-        apiFetch<Group>(`/api/v1/groups/${e.group_id}`),
-        apiFetch<{ data: Member[] }>(`/api/v1/groups/${e.group_id}/members`),
-        apiFetch<{ data: Category[] }>("/api/v1/categories"),
-        apiFetch<{ data: Comment[] }>(`/api/v1/expenses/${id}/comments`),
-        apiFetch<{ data: Attachment[] }>(`/api/v1/expenses/${id}/attachments`),
-      ]);
-      setExpense(e);
-      setGroup(g);
-      setMembers(m.data);
-      setCategories(c.data);
-      setComments(cm.data);
-      setAttachments(a.data);
-      setError("");
-    } catch (cause) {
-      setError(
-        cause instanceof Error ? cause.message : "Could not load expense.",
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, [id]);
-
-  useFocusEffect(
-    useCallback(() => {
-      void load();
-    }, [load]),
+  const confirm = useConfirm();
+  const toast = useToast();
+  const s = useStyles();
+  const { data, loading, error, reload } = useScreenData<ExpenseData>(
+    async () => {
+      try {
+        const e = await apiFetch<Expense>(`/api/v1/expenses/${id}`);
+        const [g, m, c, cm, a] = await Promise.all([
+          apiFetch<Group>(`/api/v1/groups/${e.group_id}`),
+          apiFetch<{ data: Member[] }>(`/api/v1/groups/${e.group_id}/members`),
+          apiFetch<{ data: Category[] }>("/api/v1/categories"),
+          apiFetch<{ data: Comment[] }>(`/api/v1/expenses/${id}/comments`),
+          apiFetch<{ data: Attachment[] }>(
+            `/api/v1/expenses/${id}/attachments`,
+          ),
+        ]);
+        return {
+          expense: e,
+          group: g,
+          members: m.data,
+          categories: c.data,
+          comments: cm.data,
+          attachments: a.data,
+        };
+      } catch (cause) {
+        throw asMissing(cause, MISSING);
+      }
+    },
+    [id],
+    "Could not load expense.",
   );
+  const [editing, setEditing] = useState(false);
+  const [actionError, setActionError] = useState("");
 
-  if (loading)
+  if (!data)
     return (
-      <Screen>
-        <Loading label="Loading expense…" />
+      <Screen onRefresh={reload}>
+        <Header back small title="Expense" />
+        {loading ? (
+          <Card flush>
+            <SkeletonRows count={4} />
+          </Card>
+        ) : error === MISSING ? (
+          <ErrorState
+            title="Expense not found"
+            message={error}
+            back={{
+              label: "Back to groups",
+              onPress: () => router.replace("/(tabs)/groups"),
+            }}
+          />
+        ) : (
+          <ErrorState
+            message={error || "Expense not found."}
+            retry={() => void reload()}
+          />
+        )}
       </Screen>
     );
-  if (!expense || !group)
-    return (
-      <Screen>
-        <ErrorNotice
-          message={error || "Expense not found."}
-          retry={() => void load()}
-        />
-      </Screen>
-    );
 
+  const { expense, group, members, categories, comments, attachments } = data;
   const paidByName =
     members.find((m) => m.id === expense.paid_by)?.name || "a group member";
   const categoryName = categories.find(
     (c) => c.id === expense.category_id,
   )?.name;
+  const splits = expense.splits ?? [];
+  const equalEach = splits.length
+    ? Math.round(expense.amount / splits.length)
+    : expense.amount;
+
+  const remove = async () => {
+    const ok = await confirm({
+      title: "Delete expense?",
+      description: `“${expense.description}” will be permanently removed and balances will be recalculated.`,
+      confirmLabel: "Delete",
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      await apiFetch(`/api/v1/expenses/${id}`, { method: "DELETE" });
+      router.replace(`/groups/${group.id}`);
+    } catch (cause) {
+      setActionError(
+        cause instanceof Error ? cause.message : "Could not delete expense.",
+      );
+    }
+  };
 
   return (
-    <Screen>
-      <PageTitle
+    <Screen onRefresh={reload}>
+      <Header
         back
+        small
         eyebrow={group.name}
         title={expense.description}
-        description={`${new Date(
-          `${expense.expense_date}T00:00:00`,
-        ).toLocaleDateString("en-NP", {
-          day: "numeric",
-          month: "short",
-          year: "numeric",
-        })} · ${expense.split_mode === "EQUAL" ? "Equal split" : expense.split_mode} · ${expense.currency}`}
         action={
-          <Pressable
+          <IconButton
+            label="Edit expense"
+            icon="edit"
+            tone="brand"
             testID="expense-edit"
-            style={s.icon}
             onPress={() => setEditing(true)}
-            accessibilityRole="button"
-            accessibilityLabel="Edit expense"
-            hitSlop={8}
-          >
-            <AntDesign name="edit" size={16} color={colors.teal} />
-          </Pressable>
+          />
         }
       />
 
-      {error ? <ErrorNotice message={error} retry={() => void load()} /> : null}
+      {error ? (
+        <ErrorNotice message={error} retry={() => void reload()} />
+      ) : null}
+      {actionError ? <ErrorNotice message={actionError} /> : null}
 
-      <Card style={s.summary}>
-        <Text style={s.summaryLabel}>TOTAL EXPENSE</Text>
-        <Text style={s.summaryAmount} numberOfLines={1} adjustsFontSizeToFit>
-          {money(expense.amount, expense.currency)}
-        </Text>
-        <Text style={s.summaryMeta} numberOfLines={1}>
-          Paid by {paidByName} {categoryName ? `· ${categoryName}` : ""}
-        </Text>
-        <Text style={s.summaryHelp}>
-          {expense.split_mode === "EQUAL" && expense.splits?.length
-            ? `Equal split · ${money(Math.round(expense.amount / expense.splits.length), expense.currency)} each`
-            : `${labelize(expense.split_mode)} split`}
-        </Text>
+      <Card hero>
+        <Stack gap={3}>
+          <Stack row align="center" gap={3}>
+            <Avatar name={paidByName} size={44} tone="brand" />
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Amount
+                minor={expense.amount}
+                currency={expense.currency}
+                size="display"
+              />
+              <Text style={s.heroMeta} numberOfLines={1}>
+                Paid by {paidByName}
+                {categoryName ? ` · ${categoryName}` : ""}
+              </Text>
+            </View>
+          </Stack>
+          <Stack row align="center" gap={2} wrap>
+            <Badge tone="brand">{`${labelize(expense.split_mode)} split`}</Badge>
+            <Text style={s.heroHelp}>{shortDate(expense.expense_date)}</Text>
+          </Stack>
+          {expense.split_mode === "EQUAL" && splits.length ? (
+            <Stack row gap={1} align="center">
+              <Text style={s.heroHelp}>Equal split ·</Text>
+              <Amount
+                minor={equalEach}
+                currency={expense.currency}
+                style={s.heroHelp}
+              />
+              <Text style={s.heroHelp}>each</Text>
+            </Stack>
+          ) : (
+            <Text style={s.heroHelp}>
+              {`${labelize(expense.split_mode)} split`}
+            </Text>
+          )}
+        </Stack>
       </Card>
 
-      <Card>
-        <Text style={s.section}>How it was split</Text>
-        <Text style={s.sectionHelp}>
-          Everyone’s portion is shown with the method used.
-        </Text>
-        {expense.splits?.map((split) => {
-          const name =
-            members.find((m) => m.id === split.user_id)?.name || "Member";
-          const detail =
-            expense.split_mode === "EXACT" && split.amount !== undefined
-              ? money(split.amount, expense.currency)
-              : expense.split_mode === "PERCENTAGE" &&
-                  split.percentage !== undefined
+      <Section
+        title="How it was split"
+        meta="Everyone’s portion is shown with the method used."
+      >
+        <Card flush>
+          {splits.map((split, index) => {
+            const name =
+              members.find((m) => m.id === split.user_id)?.name || "Member";
+            const detail =
+              expense.split_mode === "PERCENTAGE" &&
+              split.percentage !== undefined
                 ? `${split.percentage}%`
                 : expense.split_mode === "SHARES" && split.shares !== undefined
                   ? `${split.shares} share${split.shares === 1 ? "" : "s"}`
-                  : money(
-                      Math.round(
-                        expense.amount /
-                          Math.max(expense.splits?.length || 1, 1),
-                      ),
-                      expense.currency,
-                    );
-          return (
-            <View key={split.user_id} style={s.row}>
-              <View style={s.avatarTiny}>
-                <Text style={s.avatarTinyText}>{initials(name)}</Text>
-              </View>
-              <Text style={[s.item, { flex: 1 }]} numberOfLines={1}>
-                {name}
-              </Text>
-              <Text style={s.meta} numberOfLines={1}>
-                {detail}
-              </Text>
-            </View>
-          );
-        })}
-        {!expense.splits?.length ? (
-          <Text style={s.note}>No split details.</Text>
-        ) : null}
-        <View style={s.noteBox}>
+                  : null;
+            const minor =
+              expense.split_mode === "EXACT" && split.amount !== undefined
+                ? split.amount
+                : equalEach;
+            return (
+              <ListRow
+                key={split.user_id}
+                leading={<Avatar name={name} />}
+                title={name}
+                meta={split.user_id === expense.paid_by ? "Paid" : undefined}
+                trailing={
+                  detail ? (
+                    <Text style={s.splitDetail}>{detail}</Text>
+                  ) : (
+                    <Amount minor={minor} currency={expense.currency} />
+                  )
+                }
+                last={index === splits.length - 1}
+              />
+            );
+          })}
+          {!splits.length ? (
+            <EmptyState icon="team" title="No split details" />
+          ) : null}
+        </Card>
+        <Card tone="muted">
           <Text style={s.noteLabel}>Notes</Text>
-          <Text style={s.note}>
+          <Text style={expense.notes?.trim() ? s.note : s.noteEmpty}>
             {expense.notes?.trim() || "No notes added."}
           </Text>
-        </View>
-      </Card>
+        </Card>
+      </Section>
 
       <Comments
         expenseId={id}
         comments={comments}
         userId={user?.id}
-        onSaved={load}
+        onSaved={reload}
       />
-      <Attachments expenseId={id} attachments={attachments} onSaved={load} />
+      <Attachments expenseId={id} attachments={attachments} onSaved={reload} />
 
-      <ConfirmAction
-        title="Delete expense?"
-        description={`“${expense.description}” will be permanently removed and balances will be recalculated.`}
-        onConfirm={async () => {
-          await apiFetch(`/api/v1/expenses/${id}`, { method: "DELETE" });
-          router.replace(`/groups/${group.id}`);
-        }}
-      >
-        {(open) => (
-          <Button
-            testID="expense-delete"
-            label="Delete expense"
-            danger
-            onPress={open}
-          />
-        )}
-      </ConfirmAction>
+      <Button
+        testID="expense-delete"
+        label="Delete expense"
+        variant="danger"
+        icon="delete"
+        full
+        onPress={() => void remove()}
+      />
 
       {editing ? (
         <Editor
@@ -229,7 +314,10 @@ export default function ExpenseDetail() {
           categories={categories}
           members={members}
           onClose={() => setEditing(false)}
-          onSaved={load}
+          onSaved={async () => {
+            await reload();
+            toast({ message: "Expense updated." });
+          }}
         />
       ) : null}
     </Screen>
@@ -249,239 +337,97 @@ function Editor({
   onClose: () => void;
   onSaved: () => Promise<void>;
 }) {
-  const [description, setDescription] = useState(expense.description);
-  const [amount, setAmount] = useState(String(expense.amount / 100));
-  const [paidBy, setPaidBy] = useState(expense.paid_by);
-  const [date, setDate] = useState(expense.expense_date);
-  const [notes, setNotes] = useState(expense.notes || "");
-  const [category, setCategory] = useState(expense.category_id || "");
-  const [splitValues, setSplitValues] = useState<Record<string, string>>(() => {
-    const init: Record<string, string> = {};
-    for (const split of expense.splits || []) {
-      if (expense.split_mode === "EXACT" && split.amount !== undefined)
-        init[split.user_id] = String(split.amount / 100);
-      else if (
-        expense.split_mode === "PERCENTAGE" &&
-        split.percentage !== undefined
-      )
-        init[split.user_id] = String(split.percentage);
-      else if (expense.split_mode === "SHARES" && split.shares !== undefined)
-        init[split.user_id] = String(split.shares);
-    }
-    return init;
+  const form = useExpenseForm({
+    initial: {
+      description: expense.description,
+      amount: toMajor(expense.amount),
+      payer: expense.paid_by,
+      expenseDate: expense.expense_date,
+      notes: expense.notes || "",
+      categoryId: expense.category_id || "",
+      splitMode: asSplitMode(expense.split_mode),
+      participants: (expense.splits || []).map((split) => split.user_id),
+      splitValues: splitValuesOf(expense),
+    },
+    descriptionMessage: "Description is required.",
+    fallback: "Could not update expense.",
+    edit: true,
   });
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
 
-  const save = async () => {
-    if (busy) return;
-    if (!description.trim()) {
-      setError("Description is required.");
-      return;
-    }
-    const cents = Math.round(Number(amount.replace(/,/g, "")) * 100);
-    if (!Number.isFinite(cents) || cents <= 0) {
-      setError("Enter an amount greater than 0.");
-      return;
-    }
-    setBusy(true);
-    try {
-      const splits = (expense.splits || []).map((split) => {
-        const base = { user_id: split.user_id };
-        const v = Number((splitValues[split.user_id] || "").replace(/,/g, ""));
-        if (expense.split_mode === "EXACT" && Number.isFinite(v))
-          return { ...base, amount: Math.round(v * 100) };
-        if (expense.split_mode === "PERCENTAGE" && Number.isFinite(v))
-          return { ...base, percentage: v };
-        if (expense.split_mode === "SHARES" && Number.isFinite(v))
-          return { ...base, shares: v };
-        return base;
-      });
+  const save = () =>
+    form.save(expense.currency, async (body) => {
       await apiFetch(`/api/v1/expenses/${expense.id}`, {
         method: "PATCH",
-        body: JSON.stringify({
-          description: description.trim(),
-          amount: cents,
-          currency: expense.currency,
-          paid_by: paidBy,
-          expense_date: date,
-          notes,
-          category_id: category || null,
-          split_mode: expense.split_mode,
-          splits,
-        }),
+        body: JSON.stringify(body),
       });
       await onSaved();
       onClose();
-    } catch (cause) {
-      setError(
-        cause instanceof Error ? cause.message : "Could not update expense.",
-      );
-    } finally {
-      setBusy(false);
-    }
-  };
+    });
 
   return (
-    <Modal
-      transparent
+    <Sheet
       visible
-      animationType="slide"
-      onRequestClose={onClose}
-      statusBarTranslucent
+      title="Edit expense"
+      description={`${labelize(expense.split_mode)} split · ${expense.currency}`}
+      onClose={onClose}
+      testID="expense-edit-sheet"
+      footer={
+        <FormActions
+          error={
+            form.error && !form.error.field ? form.error.message : undefined
+          }
+          onCancel={onClose}
+          primary={
+            <Button
+              label="Save changes"
+              variant="primary"
+              full
+              loading={form.busy}
+              testID="expense-edit-submit"
+              onPress={() => void save()}
+            />
+          }
+        />
+      }
     >
-      <View style={uiStyles.backdrop}>
-        <KeyboardAvoidingView
-          behavior={Platform.OS === "ios" ? "padding" : undefined}
-          style={{ flex: 1, width: "100%" }}
-        >
-          <ScrollView
-            contentContainerStyle={{ padding: 16 }}
-            keyboardShouldPersistTaps="handled"
-            keyboardDismissMode="on-drag"
-            showsVerticalScrollIndicator={false}
-          >
-            <Card style={{ maxWidth: 560, width: "100%", alignSelf: "center" }}>
-              <View style={s.sheetHead}>
-                <View>
-                  <Text style={s.eyebrow}>
-                    {expense.split_mode} split · {expense.currency}
-                  </Text>
-                  <Text style={s.dialog}>Edit expense</Text>
-                </View>
-                <Pressable onPress={onClose} hitSlop={10} style={s.closeBtn}>
-                  <AntDesign name="close" size={14} color={colors.ink} />
-                </Pressable>
-              </View>
-
-              <Field
-                label="Description *"
-                testID="expense-edit-description"
-                value={description}
-                onChangeText={setDescription}
-                placeholder="Description"
-              />
-              <Field
-                label="Amount *"
-                testID="expense-edit-amount"
-                value={amount}
-                onChangeText={(v) => setAmount(v.replace(/[^0-9.,]/g, ""))}
-                keyboardType="decimal-pad"
-                placeholder="0.00"
-              />
-              <Text style={s.labelSmall}>Paid by</Text>
-              <View style={s.chipsWrap}>
-                {members.map((m) => {
-                  const active = paidBy === m.id;
-                  return (
-                    <Pressable
-                      key={m.id}
-                      onPress={() => setPaidBy(m.id)}
-                      style={[s.chip, active && s.chipActive]}
-                      accessibilityRole="radio"
-                      accessibilityState={{ selected: active }}
-                    >
-                      <Text style={[s.chipText, active && s.chipTextActive]}>
-                        {m.name}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-              <Field
-                label="Date"
-                value={date}
-                onChangeText={setDate}
-                placeholder="YYYY-MM-DD"
-              />
-              {expense.split_mode !== "EQUAL" &&
-                (expense.splits || []).map((split) => (
-                  <Field
-                    key={split.user_id}
-                    label={`${expense.split_mode.toLowerCase()} for ${members.find((m) => m.id === split.user_id)?.name || split.user_id}`}
-                    value={splitValues[split.user_id] || ""}
-                    onChangeText={(v) =>
-                      setSplitValues({
-                        ...splitValues,
-                        [split.user_id]: v.replace(/[^0-9.,]/g, ""),
-                      })
-                    }
-                    keyboardType="decimal-pad"
-                    placeholder={
-                      expense.split_mode === "EXACT"
-                        ? expense.currency
-                        : expense.split_mode === "PERCENTAGE"
-                          ? "%"
-                          : "shares"
-                    }
-                  />
-                ))}
-              <Field
-                label="Notes"
-                value={notes}
-                onChangeText={setNotes}
-                multiline
-                placeholder="Optional"
-              />
-              {categories.length ? (
-                <View style={{ gap: 8, marginTop: 8 }}>
-                  <Text style={s.labelSmall}>Category</Text>
-                  <ScrollView
-                    horizontal
-                    showsHorizontalScrollIndicator={false}
-                    contentContainerStyle={s.categoryRowList}
-                  >
-                    {categories.map((item) => {
-                      const active = category === item.id;
-                      return (
-                        <Pressable
-                          key={item.id}
-                          style={[s.categoryRow, active && s.categoryRowActive]}
-                          onPress={() => setCategory(active ? "" : item.id)}
-                        >
-                          <View
-                            style={[
-                              s.categoryCheck,
-                              active && s.categoryCheckActive,
-                            ]}
-                          >
-                            {active ? (
-                              <AntDesign
-                                name="check"
-                                size={10}
-                                color={colors.white}
-                              />
-                            ) : null}
-                          </View>
-                          <Text style={[s.item, active && s.itemActive]}>
-                            {item.name}
-                          </Text>
-                        </Pressable>
-                      );
-                    })}
-                  </ScrollView>
-                </View>
-              ) : null}
-              {error ? <ErrorNotice message={error} /> : null}
-              <View style={uiStyles.dialogActions}>
-                <Button
-                  label="Cancel"
-                  secondary
-                  onPress={onClose}
-                  disabled={busy}
-                />
-                <Button
-                  label={busy ? "Saving…" : "Save changes"}
-                  testID="expense-edit-submit"
-                  disabled={busy}
-                  onPress={() => void save()}
-                />
-              </View>
-            </Card>
-          </ScrollView>
-        </KeyboardAvoidingView>
-      </View>
-    </Modal>
+      <ExpenseFields
+        form={form}
+        members={members}
+        currency={expense.currency}
+        testID="expense-edit"
+        inlineErrors
+        pickers={
+          <>
+            <Input
+              label="Date"
+              value={form.expenseDate}
+              onChangeText={(expenseDate) => form.patch({ expenseDate })}
+              placeholder="YYYY-MM-DD"
+            />
+            {categories.length ? (
+              <Field label="Category" optional hint="Tap again to clear.">
+                <ChipRow label="Category">
+                  {categories.map((item) => {
+                    const active = form.categoryId === item.id;
+                    return (
+                      <Chip
+                        key={item.id}
+                        label={item.name}
+                        selected={active}
+                        icon={active ? "check" : undefined}
+                        onPress={() =>
+                          form.patch({ categoryId: active ? "" : item.id })
+                        }
+                      />
+                    );
+                  })}
+                </ChipRow>
+              </Field>
+            ) : null}
+          </>
+        }
+      />
+    </Sheet>
   );
 }
 
@@ -496,102 +442,104 @@ function Comments({
   userId?: string;
   onSaved: () => Promise<void>;
 }) {
+  const s = useStyles();
+  const confirm = useConfirm();
+  const toast = useToast();
   const [body, setBody] = useState("");
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-  const add = async () => {
-    if (!body.trim() || busy) return;
-    setBusy(true);
-    try {
+  const { busy, error, run, setError } = useSubmit("Could not add comment.");
+  const add = () => {
+    if (!body.trim()) return;
+    void run(async () => {
       await apiFetch(`/api/v1/expenses/${expenseId}/comments`, {
         method: "POST",
         body: JSON.stringify({ body: body.trim() }),
       });
       setBody("");
-      setError("");
+      await onSaved();
+      toast({ message: "Comment posted." });
+    });
+  };
+  const remove = async (comment: Comment) => {
+    const ok = await confirm({
+      title: "Delete comment?",
+      description: "This comment will be permanently removed.",
+      confirmLabel: "Delete comment",
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      await apiFetch(`/api/v1/comments/${comment.id}`, { method: "DELETE" });
       await onSaved();
     } catch (cause) {
       setError(
-        cause instanceof Error ? cause.message : "Could not add comment.",
+        cause instanceof Error ? cause.message : "Could not delete comment.",
       );
-    } finally {
-      setBusy(false);
     }
   };
   return (
-    <Card>
-      <Text style={s.section}>Comments</Text>
-      <Text style={s.sectionHelp}>
-        {comments.length} comment{comments.length === 1 ? "" : "s"}
-      </Text>
-      {comments.map((c) => (
-        <View style={s.row} key={c.id}>
-          <View style={s.avatarTiny}>
-            <Text style={s.avatarTinyText}>
-              {c.name.slice(0, 1).toUpperCase()}
-            </Text>
-          </View>
-          <View style={{ flex: 1, minWidth: 0 }}>
-            <Text style={s.item} numberOfLines={1}>
-              {c.name}
-            </Text>
-            <Text style={s.note} numberOfLines={4}>
-              {c.body}
-            </Text>
-            <Text style={s.metaSmall}>
-              {new Date(c.created_at).toLocaleDateString()}
-            </Text>
-          </View>
-          {c.user_id === userId ? (
-            <ConfirmAction
-              title="Delete comment?"
-              description="This comment will be permanently removed."
-              label="Delete comment"
-              onConfirm={async () => {
-                await apiFetch(`/api/v1/comments/${c.id}`, {
-                  method: "DELETE",
-                });
-                await onSaved();
-              }}
-            >
-              {(open) => (
-                <Pressable
+    <Section
+      title="Comments"
+      meta={`${comments.length} comment${comments.length === 1 ? "" : "s"}`}
+    >
+      <Card flush>
+        {comments.map((c, index) => (
+          <View key={c.id}>
+            <View style={s.comment} accessibilityLabel={`${c.name}: ${c.body}`}>
+              <Avatar name={c.name} size={32} tone="warm" />
+              <View style={s.commentBody}>
+                <Text style={s.commentName} numberOfLines={1}>
+                  {c.name}
+                </Text>
+                <Text style={s.commentText}>{c.body}</Text>
+                <Text style={s.commentTime}>
+                  {new Date(c.created_at).toLocaleDateString()}
+                </Text>
+              </View>
+              {c.user_id === userId ? (
+                <IconButton
+                  label="Delete comment"
+                  icon="delete"
+                  tone="danger"
                   testID={`comment-delete-${c.id}`}
-                  onPress={open}
-                  hitSlop={10}
-                  style={s.deleteSm}
-                  accessibilityRole="button"
-                  accessibilityLabel="Delete comment"
-                >
-                  <AntDesign name="delete" size={15} color={colors.coral} />
-                </Pressable>
-              )}
-            </ConfirmAction>
-          ) : null}
-        </View>
-      ))}
-      {!comments.length ? (
-        <Text style={s.note}>
-          No comments yet. Add context for this expense.
-        </Text>
-      ) : null}
-      <Field
-        label="Add a comment"
-        testID="comment-body"
-        value={body}
-        onChangeText={setBody}
-        placeholder="Write a comment…"
-        multiline
-      />
-      <Button
-        label={busy ? "Posting…" : "Post comment"}
-        secondary
-        testID="comment-submit"
-        disabled={busy || !body.trim()}
-        onPress={() => void add()}
-      />
-      {error ? <ErrorNotice message={error} /> : null}
-    </Card>
+                  onPress={() => void remove(c)}
+                />
+              ) : null}
+            </View>
+            {index < comments.length - 1 ? (
+              <View style={s.commentDivider} />
+            ) : null}
+          </View>
+        ))}
+        {!comments.length ? (
+          <EmptyState
+            icon="message"
+            title="No comments yet"
+            text="Add context for this expense."
+          />
+        ) : null}
+      </Card>
+      <Card>
+        <Stack gap={3}>
+          <Input
+            label="Add a comment"
+            testID="comment-body"
+            value={body}
+            onChangeText={setBody}
+            placeholder="Write a comment…"
+            multiline
+          />
+          <Button
+            label="Post comment"
+            icon="message"
+            testID="comment-submit"
+            disabled={!body.trim()}
+            loading={busy}
+            onPress={add}
+          />
+          {error ? <ErrorNotice message={error} /> : null}
+        </Stack>
+      </Card>
+    </Section>
   );
 }
 
@@ -604,311 +552,112 @@ function Attachments({
   attachments: Attachment[];
   onSaved: () => Promise<void>;
 }) {
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState<"photo" | "document" | null>(null);
-  const upload = async (source: "document" | "photo") => {
+  const { colors } = useTheme();
+  const confirm = useConfirm();
+  const toast = useToast();
+  const { busy, error, run, setError } = useSubmit(
+    "Could not upload attachment.",
+  );
+  const [source, setSource] = useState<"photo" | "document">();
+  const upload = (next: "document" | "photo") => {
     if (busy) return;
-    setBusy(source);
-    setError("");
-    try {
-      const file = await pickAttachment(source);
+    setSource(next);
+    void run(async () => {
+      const file = await pickAttachment(next);
       if (!file) return;
       await apiUpload(`/api/v1/expenses/${expenseId}/attachments`, file);
       await onSaved();
+      toast({ message: "Attachment added." });
+    });
+  };
+  const remove = async (file: Attachment) => {
+    const ok = await confirm({
+      title: "Remove attachment?",
+      description: `Remove “${file.file_name}” from this expense. This cannot be undone.`,
+      confirmLabel: "Remove",
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      await apiFetch(`/api/v1/attachments/${file.id}`, { method: "DELETE" });
+      await onSaved();
     } catch (cause) {
       setError(
-        cause instanceof Error ? cause.message : "Could not upload attachment.",
+        cause instanceof Error ? cause.message : "Could not remove attachment.",
       );
-    } finally {
-      setBusy(null);
     }
   };
+  const download = (file: Attachment) =>
+    void shareApiFile(file.file_url, file.file_name).catch((cause: unknown) =>
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : "Could not download attachment.",
+      ),
+    );
   return (
-    <Card>
-      <Text style={s.section}>Attachments</Text>
-      <Text style={s.sectionHelp}>
-        Receipts and documents · {attachments.length}
-      </Text>
-      {attachments.map((file) => (
-        <View style={s.row} key={file.id}>
-          <View style={s.attachmentIcon}>
-            <AntDesign
-              name={
-                (file.mime_type.includes("pdf")
-                  ? "pdffile1"
-                  : "picture") as never
-              }
-              size={14}
-              color={colors.teal}
-            />
-          </View>
-          <Pressable
-            style={{ flex: 1, minWidth: 0 }}
-            onPress={() =>
-              void shareApiFile(file.file_url, file.file_name).catch(
-                (cause: unknown) =>
-                  setError(
-                    cause instanceof Error
-                      ? cause.message
-                      : "Could not download attachment.",
-                  ),
-              )
+    <Section
+      title="Attachments"
+      meta={`Receipts and documents · ${attachments.length}`}
+    >
+      <Card flush>
+        {attachments.map((file, index) => (
+          <ListRow
+            key={file.id}
+            leading={
+              <AntDesign
+                name={file.mime_type.includes("pdf") ? "file-pdf" : "picture"}
+                size={20}
+                color={colors.primaryStrong}
+              />
             }
-            accessibilityRole="button"
+            title={file.file_name}
+            meta={`${Math.ceil(file.size_bytes / 1024)} KB · ${file.mime_type}`}
+            trailing={
+              <IconButton
+                label={`Remove ${file.file_name}`}
+                icon="delete"
+                tone="danger"
+                onPress={() => void remove(file)}
+              />
+            }
+            chevron={false}
+            onPress={() => download(file)}
             accessibilityLabel={`Download ${file.file_name}`}
-          >
-            <Text style={s.item} numberOfLines={1}>
-              {file.file_name}
-            </Text>
-            <Text style={s.meta}>
-              {Math.ceil(file.size_bytes / 1024)} KB · {file.mime_type}
-            </Text>
-          </Pressable>
-          <ConfirmAction
-            title="Remove attachment?"
-            description={`Remove “${file.file_name}” from this expense. This cannot be undone.`}
-            label="Remove"
-            onConfirm={async () => {
-              await apiFetch(`/api/v1/attachments/${file.id}`, {
-                method: "DELETE",
-              });
-              await onSaved();
-            }}
-          >
-            {(open) => (
-              <Pressable onPress={open} hitSlop={10} style={s.deleteSm}>
-                <AntDesign name="delete" size={15} color={colors.coral} />
-              </Pressable>
-            )}
-          </ConfirmAction>
+            last={index === attachments.length - 1}
+          />
+        ))}
+        {!attachments.length ? (
+          <EmptyState
+            icon="file"
+            title="No attachments"
+            text="Add a receipt or document to keep proof with this expense."
+          />
+        ) : null}
+      </Card>
+      <Stack row gap={2}>
+        <View style={{ flex: 1 }}>
+          <Button
+            label="Photo"
+            icon="camera"
+            testID="attachment-photo"
+            loading={busy && source === "photo"}
+            disabled={busy && source === "document"}
+            onPress={() => upload("photo")}
+          />
         </View>
-      ))}
-      {!attachments.length ? (
-        <Empty
-          icon="file"
-          title="No attachments"
-          text="Add a receipt or document to keep proof with this expense."
-        />
-      ) : null}
-      <View style={s.upload}>
-        <Pressable
-          testID="attachment-photo"
-          style={[s.uploadBtn, busy === "photo" && s.uploadBtnDisabled]}
-          onPress={() => void upload("photo")}
-          disabled={!!busy}
-          accessibilityRole="button"
-        >
-          {busy === "photo" ? (
-            <ActivityIndicator size="small" color={colors.teal} />
-          ) : (
-            <AntDesign name="camera" size={14} color={colors.teal} />
-          )}
-          <Text style={s.uploadText}>Photo</Text>
-        </Pressable>
-        <Pressable
-          testID="attachment-document"
-          style={[s.uploadBtn, busy === "document" && s.uploadBtnDisabled]}
-          onPress={() => void upload("document")}
-          disabled={!!busy}
-          accessibilityRole="button"
-        >
-          {busy === "document" ? (
-            <ActivityIndicator size="small" color={colors.teal} />
-          ) : (
-            <AntDesign name={"file" as never} size={14} color={colors.teal} />
-          )}
-          <Text style={s.uploadText}>Document</Text>
-        </Pressable>
-      </View>
+        <View style={{ flex: 1 }}>
+          <Button
+            label="Document"
+            icon="file"
+            testID="attachment-document"
+            loading={busy && source === "document"}
+            disabled={busy && source === "photo"}
+            onPress={() => upload("document")}
+          />
+        </View>
+      </Stack>
       {error ? <ErrorNotice message={error} /> : null}
-    </Card>
+    </Section>
   );
 }
-
-const s = StyleSheet.create({
-  icon: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
-    backgroundColor: colors.paper,
-    borderWidth: 1,
-    borderColor: colors.line,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  section: {
-    color: colors.ink,
-    fontFamily: "serif",
-    fontSize: 18,
-    lineHeight: 22,
-  },
-  sectionHelp: {
-    color: colors.muted,
-    fontSize: 11,
-    lineHeight: 14,
-    marginBottom: 6,
-  },
-  summary: { backgroundColor: colors.paper, borderColor: colors.line, gap: 6 },
-  summaryLabel: {
-    color: colors.muted,
-    fontSize: 10,
-    letterSpacing: 1.2,
-    fontWeight: "800",
-    textTransform: "uppercase",
-  },
-  summaryAmount: {
-    color: colors.teal,
-    fontFamily: "serif",
-    fontSize: 30,
-    lineHeight: 34,
-  },
-  summaryMeta: {
-    color: colors.ink,
-    fontSize: 12,
-    fontWeight: "700",
-    lineHeight: 16,
-  },
-  summaryHelp: { color: colors.muted, fontSize: 11, lineHeight: 14 },
-  dialog: {
-    color: colors.ink,
-    fontFamily: "serif",
-    fontSize: 20,
-    lineHeight: 24,
-  },
-  eyebrow: {
-    color: colors.teal,
-    fontSize: 10,
-    fontWeight: "800",
-    letterSpacing: 1.2,
-    textTransform: "uppercase",
-  },
-  sheetHead: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "flex-start",
-    gap: 12,
-  },
-  closeBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 10,
-    backgroundColor: colors.sage,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  labelSmall: {
-    color: colors.ink,
-    fontSize: 11,
-    fontWeight: "700",
-    marginTop: 6,
-  },
-  chipsWrap: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 6 },
-  chip: {
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: colors.line,
-    backgroundColor: colors.paper,
-    minHeight: 36,
-  },
-  chipActive: { backgroundColor: colors.teal, borderColor: colors.teal },
-  chipText: { color: colors.ink, fontSize: 11, fontWeight: "700" },
-  chipTextActive: { color: colors.white },
-  categoryRowList: { gap: 8, paddingVertical: 2, paddingRight: 12 },
-  categoryRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    paddingVertical: 10,
-    paddingHorizontal: 12,
-    borderWidth: 1,
-    borderColor: colors.line,
-    borderRadius: 10,
-    backgroundColor: colors.paper,
-  },
-  categoryRowActive: { backgroundColor: colors.sage, borderColor: colors.teal },
-  categoryCheck: {
-    width: 20,
-    height: 20,
-    borderRadius: 6,
-    borderWidth: 1.5,
-    borderColor: colors.line,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: colors.paper,
-  },
-  categoryCheckActive: {
-    backgroundColor: colors.teal,
-    borderColor: colors.teal,
-  },
-  itemActive: { fontWeight: "800", color: colors.ink },
-  row: {
-    minHeight: 52,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    borderTopWidth: 1,
-    borderTopColor: colors.line,
-    paddingVertical: 6,
-  },
-  item: { color: colors.ink, fontSize: 13, fontWeight: "600", lineHeight: 16 },
-  meta: { color: colors.muted, fontSize: 11, lineHeight: 14 },
-  metaSmall: { color: colors.muted, fontSize: 10, marginTop: 4 },
-  note: { color: colors.muted, fontSize: 12, lineHeight: 17 },
-  noteBox: {
-    backgroundColor: colors.sage,
-    borderWidth: 1,
-    borderColor: colors.line,
-    borderRadius: 12,
-    padding: 12,
-    gap: 4,
-    marginTop: 8,
-  },
-  noteLabel: {
-    color: colors.ink,
-    fontSize: 11,
-    fontWeight: "800",
-    textTransform: "uppercase",
-    letterSpacing: 0.6,
-  },
-  avatarTiny: {
-    width: 30,
-    height: 30,
-    borderRadius: 9,
-    backgroundColor: colors.sage,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  avatarTinyText: { fontSize: 11, fontWeight: "800", color: colors.teal },
-  upload: { flexDirection: "row", gap: 10, marginTop: 4 },
-  uploadBtn: {
-    flex: 1,
-    height: 44,
-    borderWidth: 1,
-    borderColor: colors.line,
-    backgroundColor: colors.paper,
-    borderRadius: 12,
-    flexDirection: "row",
-    gap: 8,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  uploadBtnDisabled: { opacity: 0.7 },
-  uploadText: { fontSize: 12, fontWeight: "800", color: colors.ink },
-  deleteSm: {
-    width: 36,
-    height: 36,
-    borderRadius: 10,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  attachmentIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: 10,
-    backgroundColor: colors.sage,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-});

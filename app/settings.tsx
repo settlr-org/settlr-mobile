@@ -1,21 +1,28 @@
 import AntDesign from "@expo/vector-icons/AntDesign";
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
-import { Pressable, StyleSheet, Switch, Text, View } from "react-native";
+import { Text } from "react-native";
 import { apiFetch } from "../src/api";
 import { shareApiFile } from "../src/files";
 import { useSession } from "../src/session";
-import { colors } from "../src/theme";
 import {
   Button,
   Card,
-  ConfirmAction,
   ErrorNotice,
-  Field,
-  Loading,
-  PageTitle,
+  ErrorState,
+  Header,
+  Input,
+  ListRow,
   Screen,
-  styles,
+  Section,
+  SkeletonRows,
+  Stack,
+  Switch,
+  createStyles,
+  type,
+  useConfirm,
+  useTheme,
+  useToast,
 } from "../src/ui";
 
 type Prefs = {
@@ -39,30 +46,50 @@ type Payment = {
   bank_name: string;
   payment_handle: string;
 };
+
+const prefLabels: [keyof Prefs, string][] = [
+  ["email_enabled", "Email notifications"],
+  ["push_enabled", "Push notifications"],
+  ["friend_request_enabled", "Friend requests"],
+  ["expense_enabled", "Expense updates"],
+  ["settlement_enabled", "Settlement updates"],
+];
+
+const useStyles = createStyles((c) => ({
+  text: { ...type.meta, color: c.muted },
+}));
+
 export default function Settings() {
   const { user, refresh, signOut } = useSession();
+  const s = useStyles();
+  const { colors } = useTheme();
+  const toast = useToast();
+  const confirm = useConfirm();
   const [prefs, setPrefs] = useState<Prefs>();
   const [sessions, setSessions] = useState<Session[]>([]);
   const [payment, setPayment] = useState<Payment>();
   const [name, setName] = useState(user?.name || "");
   const [currency, setCurrency] = useState(user?.default_currency || "NPR");
+  const [nameError, setNameError] = useState("");
   const [error, setError] = useState("");
-  const [saved, setSaved] = useState("");
+  const [loaded, setLoaded] = useState(false);
   const [loading, setLoading] = useState(true);
   const [profileBusy, setProfileBusy] = useState(false);
+  const [busy, setBusy] = useState("");
   const load = useCallback(async () => {
     try {
-      const [p, s, pay] = await Promise.all([
+      const [p, sess, pay] = await Promise.all([
         apiFetch<Prefs>("/api/v1/me/notification-preferences"),
         apiFetch<{ data: Session[] }>("/api/v1/auth/sessions"),
         apiFetch<Payment>("/api/v1/me/payment-info"),
       ]);
       setPrefs(p);
-      setSessions(s.data);
+      setSessions(sess.data);
       setPayment(pay);
       setName(user?.name || "");
       setCurrency(user?.default_currency || "NPR");
       setError("");
+      setLoaded(true);
     } catch (cause) {
       setError(
         cause instanceof Error ? cause.message : "Unable to load settings.",
@@ -79,9 +106,10 @@ export default function Settings() {
   const saveProfile = async () => {
     if (profileBusy) return;
     if (!name.trim()) {
-      setError("Name is required.");
+      setNameError("Name is required.");
       return;
     }
+    setNameError("");
     setProfileBusy(true);
     try {
       await apiFetch("/api/v1/me", {
@@ -94,7 +122,7 @@ export default function Settings() {
         }),
       });
       await refresh();
-      setSaved("Profile saved.");
+      toast({ message: "Profile saved." });
     } catch (cause) {
       setError(
         cause instanceof Error ? cause.message : "Could not save profile.",
@@ -119,199 +147,291 @@ export default function Settings() {
       );
     }
   };
+  const run = async (
+    key: string,
+    action: () => Promise<unknown>,
+    fallback: string,
+    done?: string,
+  ) => {
+    if (busy) return;
+    setBusy(key);
+    try {
+      await action();
+      if (done) toast({ message: done });
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : fallback);
+    } finally {
+      setBusy("");
+    }
+  };
   const leave = async () => {
     await signOut();
     router.replace("/login");
   };
-  if (loading)
+  const deleteAccount = async () => {
+    const ok = await confirm({
+      title: "Delete your account?",
+      description:
+        "This permanently removes your Settlr account and cannot be undone.",
+      confirmLabel: "Delete account",
+      danger: true,
+    });
+    if (!ok) return;
+    await run(
+      "delete",
+      async () => {
+        await apiFetch("/api/v1/me", { method: "DELETE" });
+        await leave();
+      },
+      "Could not delete your account.",
+    );
+  };
+
+  if (loading && !loaded)
     return (
       <Screen>
-        <Loading />
+        <Header back title="Settings" description="Your account" />
+        <Card flush>
+          <SkeletonRows count={5} />
+        </Card>
       </Screen>
     );
+  if (!loaded)
+    return (
+      <Screen>
+        <Header back title="Settings" description="Your account" />
+        <ErrorState
+          message={error || "Unable to load settings."}
+          retry={() => void load()}
+        />
+      </Screen>
+    );
+
   return (
-    <Screen>
-      <PageTitle
+    <Screen onRefresh={load}>
+      <Header
         back
-        eyebrow="SETTINGS"
-        title="Your account"
-        description="Profile, security, preferences, and data."
+        title="Settings"
+        description={user?.email ? `Signed in as ${user.email}` : undefined}
       />
       {error ? <ErrorNotice message={error} retry={() => void load()} /> : null}
-      {saved ? <Text style={s.saved}>{saved}</Text> : null}
-      <Card>
-        <Text style={s.section}>Account access</Text>
-        <Text style={s.meta}>Signed in as {user?.email}.</Text>
-        <Button
-          testID="settings-sign-out"
-          label="Sign out"
-          secondary
-          onPress={() => void leave()}
-        />
-      </Card>
-      <Card>
-        <Text style={s.section}>Profile</Text>
-        <Field
-          testID="settings-name"
-          label="Name"
-          value={name}
-          onChangeText={setName}
-        />
-        <Field
-          testID="settings-currency"
-          label="Default currency"
-          value={currency}
-          onChangeText={setCurrency}
-          autoCapitalize="characters"
-        />
-        <Button
-          testID="settings-profile-submit"
-          label={profileBusy ? "Saving…" : "Save profile"}
-          disabled={profileBusy}
-          onPress={() => void saveProfile()}
-        />
-      </Card>
-      <Card>
-        <Text style={s.section}>Security</Text>
-        <Pressable style={s.row} onPress={() => router.push("/password")}>
-          <AntDesign name="lock" size={18} color={colors.teal} />
-          <View style={{ flex: 1 }}>
-            <Text style={s.item}>
-              {user?.has_password ? "Change password" : "Set a password"}
-            </Text>
-            <Text style={s.meta}>Use email and password alongside Google.</Text>
-          </View>
-          <AntDesign name="right" size={13} color={colors.muted} />
-        </Pressable>
-        <Button
-          testID="settings-resend-verification"
-          label="Resend verification email"
-          secondary
-          onPress={() =>
-            void apiFetch("/api/v1/auth/resend-verification", {
-              method: "POST",
-            }).then(() => setSaved("Verification email sent."))
-          }
-        />
-      </Card>
-      <Card>
-        <Text style={s.section}>Notifications</Text>
-        {prefs
-          ? (
-              Object.entries({
-                email_enabled: "Email notifications",
-                push_enabled: "Push notifications",
-                friend_request_enabled: "Friend requests",
-                expense_enabled: "Expense updates",
-                settlement_enabled: "Settlement updates",
-              }) as [keyof Prefs, string][]
-            ).map(([key, label]) => (
-              <View style={s.row} key={key}>
-                <Text style={[s.item, { flex: 1 }]}>{label}</Text>
-                <Switch
-                  testID={`settings-notification-${key}`}
-                  value={prefs[key]}
-                  onValueChange={() => void toggle(key)}
-                  trackColor={{ true: colors.teal }}
-                />
-              </View>
-            ))
-          : null}
-      </Card>
-      <Card>
-        <Text style={s.section}>Payment details</Text>
-        <PaymentEditor payment={payment} onSaved={load} />
-      </Card>
-      <Card>
-        <Text style={s.section}>Active sessions</Text>
-        {sessions.map((item) => (
-          <View style={s.row} key={item.id}>
-            <View style={{ flex: 1 }}>
-              <Text style={s.item}>{item.user_agent || "Settlr session"}</Text>
-              <Text style={s.meta}>
-                {item.ip} · last active{" "}
-                {new Date(item.last_used_at).toLocaleString()}
-              </Text>
-            </View>
-            <Button
-              label="Revoke"
-              danger
-              onPress={() =>
-                void apiFetch(`/api/v1/auth/sessions/${item.id}`, {
-                  method: "DELETE",
-                }).then(load)
-              }
+
+      <Section title="Your account">
+        <Card>
+          <Stack gap={3}>
+            <Input
+              testID="settings-name"
+              label="Name"
+              value={name}
+              onChangeText={setName}
+              error={nameError}
+              autoCapitalize="words"
             />
-          </View>
-        ))}
+            <Input
+              testID="settings-currency"
+              label="Default currency"
+              value={currency}
+              onChangeText={setCurrency}
+              autoCapitalize="characters"
+              hint="Three-letter code, like NPR"
+            />
+            <Button
+              testID="settings-profile-submit"
+              label="Save profile"
+              variant="primary"
+              loading={profileBusy}
+              onPress={() => void saveProfile()}
+            />
+          </Stack>
+        </Card>
+      </Section>
+
+      <Section title="Payment details">
+        <Card>
+          <PaymentEditor payment={payment} onSaved={load} />
+        </Card>
+      </Section>
+
+      <Section title="Notifications">
+        <Card>
+          <Stack gap={2}>
+            {prefs
+              ? prefLabels.map(([key, label]) => (
+                  <Switch
+                    key={key}
+                    testID={`settings-notification-${key}`}
+                    label={label}
+                    value={prefs[key]}
+                    onChange={() => void toggle(key)}
+                  />
+                ))
+              : null}
+          </Stack>
+        </Card>
+      </Section>
+
+      <Section title="Security">
+        <Card flush>
+          <ListRow
+            leading={
+              <AntDesign name="lock" size={18} color={colors.primaryStrong} />
+            }
+            title={user?.has_password ? "Change password" : "Set a password"}
+            meta="Use email and password alongside Google."
+            onPress={() => router.push("/password")}
+            testID="settings-password"
+          />
+          <ListRow
+            leading={
+              <AntDesign name="mail" size={18} color={colors.primaryStrong} />
+            }
+            title="Resend verification email"
+            meta={user?.email_verified ? "Your email is verified" : user?.email}
+            trailing={
+              <Button
+                testID="settings-resend-verification"
+                label="Resend"
+                size="sm"
+                loading={busy === "verify"}
+                onPress={() =>
+                  void run(
+                    "verify",
+                    () =>
+                      apiFetch("/api/v1/auth/resend-verification", {
+                        method: "POST",
+                      }),
+                    "Could not send the verification email.",
+                    "Verification email sent.",
+                  )
+                }
+              />
+            }
+            last
+          />
+        </Card>
+      </Section>
+
+      <Section title="Active sessions" meta={`${sessions.length} signed in`}>
+        <Card flush>
+          {sessions.map((item, i) => (
+            <ListRow
+              key={item.id}
+              title={item.user_agent || "Settlr session"}
+              meta={`${item.ip} · last active ${new Date(
+                item.last_used_at,
+              ).toLocaleString()}`}
+              trailing={
+                <Button
+                  label="Revoke"
+                  size="sm"
+                  variant="danger"
+                  loading={busy === `session-${item.id}`}
+                  onPress={() =>
+                    void run(
+                      `session-${item.id}`,
+                      () =>
+                        apiFetch(`/api/v1/auth/sessions/${item.id}`, {
+                          method: "DELETE",
+                        }).then(load),
+                      "Could not revoke this session.",
+                    )
+                  }
+                />
+              }
+              last={i === sessions.length - 1}
+            />
+          ))}
+        </Card>
         <Button
           testID="settings-sign-out-others"
           label="Sign out other sessions"
-          secondary
+          loading={busy === "others"}
           onPress={() =>
-            void apiFetch("/api/v1/auth/sessions", { method: "DELETE" }).then(
-              load,
-            )
-          }
-        />
-      </Card>
-      <Card>
-        <Text style={s.section}>Your data</Text>
-        <Text style={s.meta}>Export a portable copy of your Settlr data.</Text>
-        <Button
-          label="Export CSV"
-          secondary
-          onPress={() =>
-            void shareApiFile("/api/v1/me/export.csv", "settlr-data.csv").catch(
-              (cause: unknown) =>
-                setError(
-                  cause instanceof Error
-                    ? cause.message
-                    : "Could not export data.",
+            void run(
+              "others",
+              () =>
+                apiFetch("/api/v1/auth/sessions", { method: "DELETE" }).then(
+                  load,
                 ),
+              "Could not sign out other sessions.",
+              "Other sessions signed out.",
             )
           }
         />
-        <Button
-          label="Export JSON"
-          secondary
-          onPress={() =>
-            void shareApiFile(
-              "/api/v1/me/export.json",
-              "settlr-data.json",
-            ).catch((cause: unknown) =>
-              setError(
-                cause instanceof Error
-                  ? cause.message
-                  : "Could not export data.",
-              ),
-            )
-          }
-        />
-      </Card>
-      <Card>
-        <ConfirmAction
-          title="Delete your account?"
-          description="This permanently removes your Settlr account and cannot be undone."
-          label="Delete account"
-          onConfirm={async () => {
-            await apiFetch("/api/v1/me", { method: "DELETE" });
-            await leave();
-          }}
-        >
-          {(open) => (
+      </Section>
+
+      <Section title="Your data">
+        <Card>
+          <Stack gap={3}>
+            <Text style={s.text}>
+              Export a portable copy of your Settlr data.
+            </Text>
+            <Stack row gap={2}>
+              <Button
+                label="Export CSV"
+                icon="download"
+                style={{ flex: 1 }}
+                loading={busy === "csv"}
+                onPress={() =>
+                  void run(
+                    "csv",
+                    () =>
+                      shareApiFile("/api/v1/me/export.csv", "settlr-data.csv"),
+                    "Could not export data.",
+                  )
+                }
+              />
+              <Button
+                label="Export JSON"
+                icon="download"
+                style={{ flex: 1 }}
+                loading={busy === "json"}
+                onPress={() =>
+                  void run(
+                    "json",
+                    () =>
+                      shareApiFile(
+                        "/api/v1/me/export.json",
+                        "settlr-data.json",
+                      ),
+                    "Could not export data.",
+                  )
+                }
+              />
+            </Stack>
+          </Stack>
+        </Card>
+      </Section>
+
+      <Button
+        testID="settings-sign-out"
+        label="Sign out"
+        icon="logout"
+        loading={busy === "leave"}
+        onPress={() => void run("leave", leave, "Could not sign out.")}
+      />
+
+      <Section title="Danger zone">
+        <Card>
+          <Stack gap={3}>
+            <Text style={s.text}>
+              Deleting your account removes your groups, wallet and history for
+              good.
+            </Text>
             <Button
               testID="settings-delete-account"
               label="Delete account"
-              danger
-              onPress={open}
+              variant="danger"
+              loading={busy === "delete"}
+              onPress={() => void deleteAccount()}
             />
-          )}
-        </ConfirmAction>
-      </Card>
+          </Stack>
+        </Card>
+      </Section>
     </Screen>
   );
 }
+
 function PaymentEditor({
   payment,
   onSaved,
@@ -319,11 +439,11 @@ function PaymentEditor({
   payment?: Payment;
   onSaved: () => Promise<void>;
 }) {
+  const toast = useToast();
   const [bank, setBank] = useState(payment?.bank_name || "");
   const [handle, setHandle] = useState(payment?.payment_handle || "");
   const [qr, setQr] = useState(payment?.bank_qr_url || "");
   const [error, setError] = useState("");
-  const [saved, setSaved] = useState("");
   const [busy, setBusy] = useState(false);
   const save = async () => {
     if (busy) return;
@@ -338,7 +458,8 @@ function PaymentEditor({
         }),
       });
       await onSaved();
-      setSaved("Payment details saved.");
+      setError("");
+      toast({ message: "Payment details saved." });
     } catch (cause) {
       setError(
         cause instanceof Error
@@ -350,56 +471,42 @@ function PaymentEditor({
     }
   };
   return (
-    <>
-      <Field
+    <Stack gap={3}>
+      <Input
         label="Bank"
         testID="settings-bank"
         value={bank}
         onChangeText={setBank}
-        placeholder="Optional"
+        placeholder="Bank name"
+        optional
       />
-      <Field
+      <Input
         label="Payment handle"
         testID="settings-payment-handle"
         value={handle}
         onChangeText={setHandle}
-        placeholder="Optional"
+        placeholder="Wallet or account handle"
+        autoCapitalize="none"
+        optional
       />
-      <Field
+      <Input
         label="QR image URL"
         testID="settings-qr-url"
         value={qr}
         onChangeText={setQr}
-        placeholder="Optional"
+        placeholder="https://"
+        autoCapitalize="none"
+        keyboardType="url"
+        optional
       />
       {error ? <ErrorNotice message={error} /> : null}
-      {saved ? <Text style={s.saved}>{saved}</Text> : null}
       <Button
         testID="settings-payment-submit"
-        label={busy ? "Saving…" : "Save payment details"}
-        disabled={busy}
+        label="Save payment details"
+        variant="primary"
+        loading={busy}
         onPress={() => void save()}
       />
-    </>
+    </Stack>
   );
 }
-const s = StyleSheet.create({
-  section: { color: colors.ink, fontFamily: "serif", fontSize: 22 },
-  row: {
-    minHeight: 48,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    borderTopWidth: 1,
-    borderColor: colors.line,
-  },
-  item: { color: colors.ink, fontSize: 12, fontWeight: "800" },
-  meta: { color: colors.muted, fontSize: 10, marginTop: 3 },
-  saved: {
-    color: colors.teal,
-    backgroundColor: colors.sage,
-    padding: 11,
-    borderRadius: 11,
-    fontSize: 12,
-  },
-});

@@ -1,33 +1,40 @@
-import { useFocusEffect } from "expo-router";
-import { useCallback, useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { useState } from "react";
+import { Text, View } from "react-native";
 import { apiFetch } from "../../src/api";
-import { colors } from "../../src/theme";
+import { useScreenData } from "../../src/screenData";
 import {
+  Amount,
   Card,
-  Empty,
+  EmptyState,
   ErrorNotice,
-  Loading,
-  PageTitle,
+  ErrorState,
+  Header,
   Screen,
+  Section,
+  Segmented,
+  Skeleton,
+  SkeletonRows,
+  Stack,
+  Stat,
+  createStyles,
+  space,
+  type,
 } from "../../src/ui";
 import {
   Report,
   TrendBucket,
   buildLedgerQuery,
-  errorText,
   formatMoney,
   missingRatesText,
 } from "../../src/wallet";
+import { usePeriod, useWalletRefs } from "../../src/wallet/data";
 import {
+  Bar,
+  ColorDot,
+  Help,
   PeriodBar,
-  Progress,
-  Section,
-  Segment,
-  Stat,
-  usePeriod,
-  useWalletRefs,
-} from "../../src/wallet-ui";
+  WarningNotice,
+} from "../../src/wallet/ui";
 
 const MONTHS = [
   "Jan",
@@ -44,40 +51,58 @@ const MONTHS = [
   "Dec",
 ];
 
+const useStyles = createStyles((c) => ({
+  catRow: {
+    gap: space[1],
+    paddingHorizontal: space[4],
+    paddingVertical: space[3],
+  },
+  catHead: { flexDirection: "row", alignItems: "center", gap: space[2] },
+  catName: { flex: 1, ...type.body, fontWeight: "600", color: c.ink },
+  catPercent: { ...type.meta, color: c.muted },
+  divider: { height: 1, backgroundColor: c.divider, marginLeft: space[4] },
+  bucket: {
+    flexDirection: "row",
+    gap: space[3],
+    alignItems: "center",
+    paddingHorizontal: space[4],
+    paddingVertical: space[2],
+  },
+  bucketLabel: { width: 48, ...type.caption, color: c.muted },
+  barRow: { flexDirection: "row", alignItems: "center", gap: space[2] },
+  barText: { ...type.caption, color: c.muted, width: 96, textAlign: "right" },
+}));
+
 export default function Reports() {
+  const s = useStyles();
   const { refs } = useWalletRefs();
   const { period, previous, next } = usePeriod(
     refs?.settings.month_start_day ?? 1,
   );
   const [breakdown, setBreakdown] = useState<"expense" | "income">("expense");
-  const [report, setReport] = useState<Report>();
-  const [trend, setTrend] = useState<TrendBucket[]>();
-  const [error, setError] = useState("");
-
-  const load = useCallback(async () => {
-    setError("");
-    try {
+  const {
+    data,
+    loading,
+    error,
+    reload: load,
+  } = useScreenData(
+    async () => {
       const query = buildLedgerQuery({ period });
-      const [r, t] = await Promise.all([
+      const [report, trend] = await Promise.all([
         apiFetch<Report>(`/api/v1/reports${query}&breakdown=${breakdown}`),
         apiFetch<{ buckets: TrendBucket[] }>(
           `/api/v1/reports/trend${query}&bucket=week`,
         ),
       ]);
-      setReport(r);
-      setTrend(t.buckets ?? []);
-    } catch (cause) {
-      setError(errorText(cause, "Could not load the report."));
-    }
-  }, [period, breakdown]);
-
-  useFocusEffect(
-    useCallback(() => {
-      void load();
-    }, [load]),
+      return { report, trend: trend.buckets ?? [] };
+    },
+    [period, breakdown],
+    "Could not load the report.",
   );
 
   const hideIncome = refs?.settings.hide_income;
+  const report = data?.report;
+  const trend = data?.trend;
   const rows = report?.by_category ?? [];
   const top = rows.reduce((max, r) => Math.max(max, r.amount), 0);
   const peak = (trend ?? []).reduce(
@@ -86,192 +111,200 @@ export default function Reports() {
   );
 
   return (
-    <Screen>
-      <PageTitle
+    <Screen onRefresh={load}>
+      <Header
         back
         eyebrow="WALLET"
         title="Reports"
         description="Where the money went this month."
       />
-      {error ? <ErrorNotice message={error} retry={() => void load()} /> : null}
+      {error && data ? (
+        <ErrorNotice message={error} retry={() => void load()} />
+      ) : null}
       <PeriodBar period={period} onPrevious={previous} onNext={next} />
-      {!report && !error ? <Loading /> : null}
+      {error && !data ? (
+        <ErrorState message={error} retry={() => void load()} />
+      ) : null}
+      {loading ? (
+        <>
+          <Card>
+            <Stack row gap={4}>
+              <Skeleton width="45%" height={28} />
+              <Skeleton width="45%" height={28} />
+            </Stack>
+          </Card>
+          <Card flush>
+            <SkeletonRows count={4} />
+          </Card>
+        </>
+      ) : null}
       {report ? (
         <>
-          <View style={s.stats}>
-            <Stat
-              label="Income"
-              value={formatMoney(report.income, report.currency, {
-                sign: "+",
-                hidden: hideIncome,
-              })}
-              tone="teal"
-            />
-            <Stat
-              label="Spent"
-              value={formatMoney(report.expense, report.currency, {
-                sign: "-",
-              })}
-              tone={report.expense > report.income ? "coral" : "ink"}
-            />
-          </View>
-          <View style={s.stats}>
-            <Stat
-              label="Net"
-              value={formatMoney(report.net, report.currency, {
-                sign: "always",
-                hidden: hideIncome,
-              })}
-              tone={report.net < 0 ? "coral" : "teal"}
-              hint={`${report.count} ${report.count === 1 ? "entry" : "entries"}${
-                report.transfers_in || report.transfers_out
-                  ? ` · transfers ${formatMoney(report.transfers_in, report.currency)} in, ${formatMoney(report.transfers_out, report.currency)} out`
-                  : ""
-              }`}
-            />
-          </View>
-          {report.missing_rates?.length ? (
-            <Text style={s.warning}>
-              No exchange rate for {missingRatesText(report.missing_rates)};
-              those amounts are left out.
-            </Text>
-          ) : null}
           <Card>
-            <Section title="By category">
-              <Segment
-                options={[
-                  { value: "expense", label: "Spending" },
-                  { value: "income", label: "Income" },
-                ]}
-                value={breakdown}
-                onChange={setBreakdown}
-                testID="report-breakdown"
+            <Stack gap={4}>
+              <Stack row gap={4}>
+                <Stat
+                  label="Income"
+                  style={{ flex: 1 }}
+                  value={
+                    <Amount
+                      minor={report.income}
+                      currency={report.currency}
+                      sign="always"
+                      tone="in"
+                      size="title"
+                      hidden={hideIncome}
+                    />
+                  }
+                />
+                <Stat
+                  label="Spent"
+                  style={{ flex: 1 }}
+                  value={
+                    <Amount
+                      minor={-Math.abs(report.expense)}
+                      currency={report.currency}
+                      sign="auto"
+                      tone={report.expense > report.income ? "out" : "neutral"}
+                      size="title"
+                    />
+                  }
+                />
+              </Stack>
+              <Stat
+                label="Net"
+                value={
+                  <Amount
+                    minor={report.net}
+                    currency={report.currency}
+                    sign="always"
+                    tone="auto"
+                    size="title"
+                    hidden={hideIncome}
+                  />
+                }
+                hint={`${report.count} ${report.count === 1 ? "entry" : "entries"}${
+                  report.transfers_in || report.transfers_out
+                    ? ` · transfers ${formatMoney(report.transfers_in, report.currency)} in, ${formatMoney(report.transfers_out, report.currency)} out`
+                    : ""
+                }`}
               />
+            </Stack>
+          </Card>
+          {report.missing_rates?.length ? (
+            <WarningNotice>
+              {`No exchange rate for ${missingRatesText(report.missing_rates)}; those amounts are left out.`}
+            </WarningNotice>
+          ) : null}
+          <Section
+            title="By category"
+            action={
+              <View style={{ width: 180 }}>
+                <Segmented
+                  options={[
+                    {
+                      value: "expense",
+                      label: "Spending",
+                      testID: "report-breakdown-expense",
+                    },
+                    {
+                      value: "income",
+                      label: "Income",
+                      testID: "report-breakdown-income",
+                    },
+                  ]}
+                  value={breakdown}
+                  onChange={setBreakdown}
+                  label="Breakdown"
+                  testID="report-breakdown"
+                />
+              </View>
+            }
+          >
+            <Card flush>
               {!rows.length ? (
-                <Empty
+                <EmptyState
                   icon="pie-chart"
                   title="Nothing to show"
                   text="No entries in this period."
                 />
               ) : null}
-              {rows.map((row) => (
-                <View key={row.category_id ?? "none"} style={s.catRow}>
-                  <View style={s.catHead}>
-                    <View
-                      style={[
-                        s.dot,
-                        { backgroundColor: row.color || colors.muted },
-                      ]}
+              {rows.map((row, i) => (
+                <View key={row.category_id ?? "none"}>
+                  <View
+                    style={s.catRow}
+                    accessible
+                    accessibilityLabel={`${row.name || "Uncategorised"}, ${Math.round(row.percent)}%, ${formatMoney(row.amount, report.currency)}`}
+                  >
+                    <View style={s.catHead}>
+                      <ColorDot color={row.color} />
+                      <Text style={s.catName} numberOfLines={1}>
+                        {row.name || "Uncategorised"}
+                      </Text>
+                      <Text style={s.catPercent}>
+                        {Math.round(row.percent)}%
+                      </Text>
+                      <Amount minor={row.amount} currency={report.currency} />
+                    </View>
+                    <Bar
+                      ratio={top ? row.amount / top : 0}
+                      tone={breakdown === "income" ? "primary" : "accent"}
                     />
-                    <Text style={s.catName} numberOfLines={1}>
-                      {row.name || "Uncategorised"}
-                    </Text>
-                    <Text style={s.catPercent}>{Math.round(row.percent)}%</Text>
-                    <Text style={s.catAmount}>
-                      {formatMoney(row.amount, report.currency)}
-                    </Text>
+                    <Help>
+                      {`${row.count} ${row.count === 1 ? "entry" : "entries"}`}
+                    </Help>
                   </View>
-                  <Progress
-                    percent={top ? (row.amount / top) * 100 : 0}
-                    tone={breakdown === "income" ? "teal" : "gold"}
-                  />
-                  <Text style={s.catMeta}>
-                    {row.count} {row.count === 1 ? "entry" : "entries"}
-                  </Text>
+                  {i < rows.length - 1 ? <View style={s.divider} /> : null}
                 </View>
               ))}
-            </Section>
-          </Card>
+            </Card>
+          </Section>
           {trend && trend.length ? (
-            <Card>
-              <Section title="Week by week">
-                {trend.map((bucket) => {
+            <Section title="Week by week">
+              <Card flush>
+                {trend.map((bucket, i) => {
                   const start = new Date(bucket.start);
                   const label = `${start.getDate()} ${MONTHS[start.getMonth()]}`;
                   return (
-                    <View key={bucket.start} style={s.bucket}>
-                      <Text style={s.bucketLabel}>{label}</Text>
-                      <View style={{ flex: 1, gap: 4 }}>
-                        <View style={s.barRow}>
-                          <View
-                            style={[
-                              s.bar,
-                              {
-                                width: `${peak ? (bucket.income / peak) * 100 : 0}%`,
-                                backgroundColor: colors.teal,
-                              },
-                            ]}
-                          />
-                          <Text style={s.barText}>
-                            {formatMoney(bucket.income, report.currency, {
-                              sign: "+",
-                              hidden: hideIncome,
-                            })}
-                          </Text>
-                        </View>
-                        <View style={s.barRow}>
-                          <View
-                            style={[
-                              s.bar,
-                              {
-                                width: `${peak ? (bucket.expense / peak) * 100 : 0}%`,
-                                backgroundColor: colors.coral,
-                              },
-                            ]}
-                          />
-                          <Text style={s.barText}>
-                            {formatMoney(bucket.expense, report.currency, {
-                              sign: "-",
-                            })}
-                          </Text>
+                    <View key={bucket.start}>
+                      <View
+                        style={s.bucket}
+                        accessible
+                        accessibilityLabel={`Week of ${label}: income ${formatMoney(bucket.income, report.currency, { hidden: hideIncome })}, spent ${formatMoney(bucket.expense, report.currency)}`}
+                      >
+                        <Text style={s.bucketLabel}>{label}</Text>
+                        <View style={{ flex: 1, gap: space[1] }}>
+                          <View style={s.barRow}>
+                            <Bar ratio={peak ? bucket.income / peak : 0} />
+                            <Text style={s.barText} numberOfLines={1}>
+                              {formatMoney(bucket.income, report.currency, {
+                                sign: "+",
+                                hidden: hideIncome,
+                              })}
+                            </Text>
+                          </View>
+                          <View style={s.barRow}>
+                            <Bar
+                              ratio={peak ? bucket.expense / peak : 0}
+                              tone="accent"
+                            />
+                            <Text style={s.barText} numberOfLines={1}>
+                              {formatMoney(bucket.expense, report.currency, {
+                                sign: "-",
+                              })}
+                            </Text>
+                          </View>
                         </View>
                       </View>
+                      {i < trend.length - 1 ? <View style={s.divider} /> : null}
                     </View>
                   );
                 })}
-              </Section>
-            </Card>
+              </Card>
+            </Section>
           ) : null}
         </>
       ) : null}
     </Screen>
   );
 }
-
-const s = StyleSheet.create({
-  stats: { flexDirection: "row", gap: 8 },
-  warning: {
-    color: colors.ink,
-    fontSize: 11,
-    backgroundColor: colors.goldSoft,
-    padding: 10,
-    borderRadius: 10,
-  },
-  catRow: {
-    gap: 5,
-    paddingVertical: 8,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.line,
-  },
-  catHead: { flexDirection: "row", alignItems: "center", gap: 8 },
-  dot: { width: 10, height: 10, borderRadius: 5 },
-  catName: { flex: 1, fontSize: 13, fontWeight: "700", color: colors.ink },
-  catPercent: { fontSize: 11, color: colors.muted, fontWeight: "700" },
-  catAmount: { fontSize: 13, fontWeight: "800", color: colors.ink },
-  catMeta: { fontSize: 11, color: colors.muted },
-  bucket: {
-    flexDirection: "row",
-    gap: 10,
-    alignItems: "center",
-    paddingVertical: 6,
-  },
-  bucketLabel: {
-    width: 48,
-    fontSize: 11,
-    fontWeight: "700",
-    color: colors.muted,
-  },
-  barRow: { flexDirection: "row", alignItems: "center", gap: 6 },
-  bar: { height: 8, borderRadius: 4, minWidth: 2 },
-  barText: { fontSize: 10, color: colors.muted },
-});

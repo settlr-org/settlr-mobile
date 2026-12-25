@@ -1,100 +1,113 @@
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useMemo, useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
 import { apiFetch } from "../../../src/api";
-import { colors } from "../../../src/theme";
+import { useScreenData } from "../../../src/screenData";
 import {
+  Amount,
   Button,
   Card,
   ConfirmAction,
-  Empty,
+  EmptyState,
   ErrorNotice,
-  Field,
-  Loading,
-  PageTitle,
+  ErrorState,
+  FormActions,
+  Header,
+  Input,
+  LinkText,
   Screen,
+  Section,
+  Sheet,
+  Skeleton,
+  SkeletonRows,
+  Stack,
+  Stat,
+  useToast,
 } from "../../../src/ui";
 import {
   Account,
   AccountSummary,
   buildLedgerQuery,
   errorText,
-  formatMoney,
+  evaluateExpression,
   minorToInput,
   missingRatesText,
   parseAmount,
   toMinor,
   walletWrite,
-  evaluateExpression,
 } from "../../../src/wallet";
+import { byId, usePeriod, useWalletRefs } from "../../../src/wallet/data";
 import {
   EntryRow,
-  LinkText,
+  Help,
   PeriodBar,
-  Section,
-  Stat,
-  byId,
-  usePeriod,
-  useWalletRefs,
-} from "../../../src/wallet-ui";
+  WarningNotice,
+} from "../../../src/wallet/ui";
 
 export default function AccountDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  const toast = useToast();
   const { refs, error: refsError, reload } = useWalletRefs();
   const { period, previous, next } = usePeriod(
     refs?.settings.month_start_day ?? 1,
   );
-  const [account, setAccount] = useState<Account>();
-  const [summary, setSummary] = useState<AccountSummary>();
-  const [error, setError] = useState("");
-  const [adjusting, setAdjusting] = useState(false);
-  const [balanceText, setBalanceText] = useState("");
-  const [busy, setBusy] = useState(false);
-
-  const load = useCallback(async () => {
-    setError("");
-    try {
-      const [a, sum] = await Promise.all([
+  const {
+    data,
+    loading,
+    error,
+    reload: load,
+  } = useScreenData(
+    async () => {
+      const [account, summary] = await Promise.all([
         apiFetch<Account>(`/api/v1/accounts/${id}`),
         apiFetch<AccountSummary>(
           `/api/v1/accounts/${id}/summary${buildLedgerQuery({ period, limit: 30 })}`,
         ),
       ]);
-      setAccount(a);
-      setSummary(sum);
-    } catch (cause) {
-      setError(errorText(cause, "Could not load the account."));
-    }
-  }, [id, period]);
+      return { account, summary };
+    },
+    [id, period],
+    "Could not load the account.",
+  );
+  const [actionError, setActionError] = useState("");
+  const [adjusting, setAdjusting] = useState(false);
+  const [balanceText, setBalanceText] = useState("");
+  const [balanceError, setBalanceError] = useState("");
+  const [busy, setBusy] = useState(false);
 
   useFocusEffect(
     useCallback(() => {
       void reload();
-      void load();
-    }, [reload, load]),
+    }, [reload]),
   );
 
+  const account = data?.account;
+  const summary = data?.summary;
   const accounts = useMemo(() => byId(refs?.accounts ?? []), [refs]);
   const categories = useMemo(() => byId(refs?.categories ?? []), [refs]);
   const hidden = refs?.settings.hide_balance;
+
+  const refresh = async () => {
+    await Promise.all([reload(), load()]);
+  };
 
   const adjust = async () => {
     if (!account) return;
     const value = evaluateExpression(balanceText);
     if (value === null) {
-      setError("Enter the new balance as a number.");
+      setBalanceError("Enter the new balance as a number.");
       return;
     }
     setBusy(true);
-    setError("");
+    setActionError("");
     try {
       await walletWrite(`/api/v1/accounts/${account.id}/adjust`, "POST", {
         balance: toMinor(value),
       });
       setAdjusting(false);
+      toast({ message: "Balance updated." });
       await load();
     } catch (cause) {
-      setError(errorText(cause, "Could not adjust the balance."));
+      setActionError(errorText(cause, "Could not adjust the balance."));
     } finally {
       setBusy(false);
     }
@@ -103,14 +116,15 @@ export default function AccountDetail() {
   const setArchived = async (archived: boolean) => {
     if (!account) return;
     setBusy(true);
-    setError("");
+    setActionError("");
     try {
       await walletWrite(`/api/v1/accounts/${account.id}`, "PATCH", {
         archived,
       });
+      toast({ message: archived ? "Account archived." : "Account restored." });
       await load();
     } catch (cause) {
-      setError(errorText(cause, "Could not update the account."));
+      setActionError(errorText(cause, "Could not update the account."));
     } finally {
       setBusy(false);
     }
@@ -123,21 +137,14 @@ export default function AccountDetail() {
       await walletWrite(`/api/v1/accounts/${account.id}`, "DELETE");
       router.back();
     } catch (cause) {
-      setError(errorText(cause, "Could not delete the account."));
+      setActionError(errorText(cause, "Could not delete the account."));
       setBusy(false);
     }
   };
 
-  if (!account && !error)
-    return (
-      <Screen>
-        <Loading />
-      </Screen>
-    );
-
   return (
-    <Screen>
-      <PageTitle
+    <Screen onRefresh={refresh}>
+      <Header
         back
         eyebrow={account?.archived ? "ARCHIVED ACCOUNT" : "ACCOUNT"}
         title={account?.name || "Account"}
@@ -152,8 +159,8 @@ export default function AccountDetail() {
           account ? (
             <Button
               label="Edit"
-              secondary
               icon="edit"
+              size="sm"
               onPress={() =>
                 router.push(`/wallet/account-edit?id=${account.id}`)
               }
@@ -165,108 +172,124 @@ export default function AccountDetail() {
       {refsError ? (
         <ErrorNotice message={refsError} retry={() => void reload()} />
       ) : null}
-      {error ? <ErrorNotice message={error} retry={() => void load()} /> : null}
-      {account ? (
-        <View style={s.stats}>
+      {error && data ? (
+        <ErrorNotice message={error} retry={() => void load()} />
+      ) : null}
+      {actionError ? <ErrorNotice message={actionError} /> : null}
+      {error && !data ? (
+        <ErrorState
+          message={error}
+          retry={() => void load()}
+          back={{ label: "Back to wallet", onPress: () => router.back() }}
+        />
+      ) : null}
+
+      {loading ? (
+        <Card tone="band" hero>
+          <Stack gap={3}>
+            <Skeleton width="30%" height={14} />
+            <Skeleton width="60%" height={32} />
+          </Stack>
+        </Card>
+      ) : account ? (
+        <Card tone="band" hero>
           <Stat
             label="Balance"
-            value={formatMoney(account.balance, account.currency, { hidden })}
-            tone={account.balance < 0 ? "coral" : "teal"}
-            testID="account-balance"
-          />
-        </View>
-      ) : null}
-      <PeriodBar period={period} onPrevious={previous} onNext={next} />
-      {summary ? (
-        <View style={s.stats}>
-          <Stat
-            label="In"
-            value={formatMoney(summary.inflow, summary.currency, { sign: "+" })}
-            tone="teal"
-          />
-          <Stat
-            label="Out"
-            value={formatMoney(summary.outflow, summary.currency, {
-              sign: "-",
-            })}
-          />
-        </View>
-      ) : null}
-      {summary?.missing_rates?.length ? (
-        <Text style={s.warning}>
-          No exchange rate for {missingRatesText(summary.missing_rates)}.
-        </Text>
-      ) : null}
-      {account ? (
-        <View style={s.actions}>
-          <View style={{ flex: 1 }}>
-            <Button
-              label="Add transaction"
-              icon="plus"
-              onPress={() =>
-                router.push(`/wallet/transaction?account=${account.id}`)
-              }
-            />
-          </View>
-          <View style={{ flex: 1 }}>
-            <Button
-              label="Set balance"
-              secondary
-              onPress={() => {
-                setBalanceText(minorToInput(account.balance));
-                setAdjusting((v) => !v);
-              }}
-              testID="account-adjust"
-            />
-          </View>
-        </View>
-      ) : null}
-      {adjusting && account ? (
-        <Card>
-          <Text style={s.help}>
-            Settlr records the difference as an adjustment so your history stays
-            intact.
-          </Text>
-          <Field
-            label={`New balance (${account.currency})`}
-            testID="account-balance-input"
-            value={balanceText}
-            onChangeText={setBalanceText}
-            keyboardType="numbers-and-punctuation"
-          />
-          {parseAmount(balanceText) !== null ||
-          balanceText.trim() === "0" ? null : (
-            <Text style={s.help}>
-              Negative balances are allowed, e.g. -250.
-            </Text>
-          )}
-          <Button
-            label={busy ? "Saving…" : "Save balance"}
-            disabled={busy}
-            onPress={() => void adjust()}
-            testID="account-adjust-submit"
+            onBand
+            value={
+              <Amount
+                minor={account.balance}
+                currency={account.currency}
+                sign="auto"
+                size="display"
+                onBand
+                hidden={hidden}
+                testID="account-balance"
+              />
+            }
           />
         </Card>
       ) : null}
-      <Card>
-        <Section
-          title="This month"
-          action={
-            <LinkText
-              label="Full ledger"
-              onPress={() => router.push(`/wallet/ledger?account=${id}`)}
+      <PeriodBar period={period} onPrevious={previous} onNext={next} />
+      {summary ? (
+        <Card>
+          <Stack row gap={4}>
+            <Stat
+              label="In"
+              style={{ flex: 1 }}
+              value={
+                <Amount
+                  minor={summary.inflow}
+                  currency={summary.currency}
+                  sign="always"
+                  tone="in"
+                  size="title"
+                />
+              }
             />
-          }
-        >
-          {!summary ? <Loading /> : null}
+            <Stat
+              label="Out"
+              style={{ flex: 1 }}
+              value={
+                <Amount
+                  minor={-Math.abs(summary.outflow)}
+                  currency={summary.currency}
+                  sign="auto"
+                  size="title"
+                />
+              }
+            />
+          </Stack>
+        </Card>
+      ) : null}
+      {summary?.missing_rates?.length ? (
+        <WarningNotice>
+          {`No exchange rate for ${missingRatesText(summary.missing_rates)}.`}
+        </WarningNotice>
+      ) : null}
+      {account ? (
+        <Stack row gap={2}>
+          <Button
+            label="Add transaction"
+            icon="plus"
+            variant="primary"
+            onPress={() =>
+              router.push(`/wallet/transaction?account=${account.id}`)
+            }
+            style={{ flex: 1 }}
+          />
+          <Button
+            label="Set balance"
+            onPress={() => {
+              setBalanceText(minorToInput(account.balance));
+              setBalanceError("");
+              setAdjusting(true);
+            }}
+            testID="account-adjust"
+            style={{ flex: 1 }}
+          />
+        </Stack>
+      ) : null}
+
+      <Section
+        title="This month"
+        action={
+          <LinkText
+            label="Full ledger"
+            onPress={() => router.push(`/wallet/ledger?account=${id}`)}
+          />
+        }
+      >
+        <Card flush>
+          {!summary && loading ? <SkeletonRows count={4} /> : null}
           {summary && !summary.entries.length ? (
-            <Empty
+            <EmptyState
               icon="profile"
               title="No activity"
               text="Nothing was booked to this account in this period."
             />
           ) : null}
-          {summary?.entries.map((entry) => (
+          {summary?.entries.map((entry, i) => (
             <EntryRow
               key={entry.id}
               entry={entry}
@@ -279,56 +302,88 @@ export default function AccountDetail() {
                   ? () => router.push(`/wallet/transaction?id=${entry.id}`)
                   : undefined
               }
+              last={i === summary.entries.length - 1}
             />
           ))}
-        </Section>
-      </Card>
-      {account ? (
-        <Card>
-          <Section title="Manage">
-            <Button
-              label={account.archived ? "Restore account" : "Archive account"}
-              secondary
-              disabled={busy}
-              onPress={() => void setArchived(!account.archived)}
-              testID="account-archive"
-            />
-            <Text style={s.help}>
-              Archived accounts keep their history but leave the overview.
-            </Text>
-            <ConfirmAction
-              title="Delete account?"
-              description={`“${account.name}” and every transaction booked to it will be removed. Archive it instead to keep the history.`}
-              label="Delete account"
-              danger
-              onConfirm={remove}
-            >
-              {(open) => (
-                <Button
-                  label="Delete account"
-                  danger
-                  disabled={busy}
-                  onPress={open}
-                  testID="account-delete"
-                />
-              )}
-            </ConfirmAction>
-          </Section>
         </Card>
+      </Section>
+
+      {account ? (
+        <Section title="Manage">
+          <Card>
+            <Stack gap={3}>
+              <Button
+                label={account.archived ? "Restore account" : "Archive account"}
+                disabled={busy}
+                onPress={() => void setArchived(!account.archived)}
+                testID="account-archive"
+              />
+              <Help>
+                Archived accounts keep their history but leave the overview.
+              </Help>
+              <ConfirmAction
+                title="Delete account?"
+                description={`“${account.name}” and every transaction booked to it will be removed. Archive it instead to keep the history.`}
+                label="Delete account"
+                danger
+                onConfirm={remove}
+              >
+                {(open) => (
+                  <Button
+                    label="Delete account"
+                    variant="danger"
+                    disabled={busy}
+                    onPress={open}
+                    testID="account-delete"
+                  />
+                )}
+              </ConfirmAction>
+            </Stack>
+          </Card>
+        </Section>
+      ) : null}
+
+      {account ? (
+        <Sheet
+          visible={adjusting}
+          title="Set balance"
+          description="Settlr records the difference as an adjustment so your history stays intact."
+          onClose={() => !busy && setAdjusting(false)}
+          testID="account-adjust-sheet"
+          footer={
+            <FormActions
+              onCancel={() => setAdjusting(false)}
+              primary={
+                <Button
+                  label={busy ? "Saving…" : "Save balance"}
+                  variant="primary"
+                  loading={busy}
+                  onPress={() => void adjust()}
+                  testID="account-adjust-submit"
+                />
+              }
+            />
+          }
+        >
+          <Input
+            label={`New balance (${account.currency})`}
+            testID="account-balance-input"
+            value={balanceText}
+            onChangeText={(v) => {
+              setBalanceText(v);
+              if (balanceError) setBalanceError("");
+            }}
+            keyboardType="numbers-and-punctuation"
+            autoFocus
+            error={balanceError}
+            hint={
+              parseAmount(balanceText) !== null || balanceText.trim() === "0"
+                ? undefined
+                : "Negative balances are allowed, e.g. -250."
+            }
+          />
+        </Sheet>
       ) : null}
     </Screen>
   );
 }
-
-const s = StyleSheet.create({
-  stats: { flexDirection: "row", gap: 8 },
-  actions: { flexDirection: "row", gap: 8 },
-  help: { color: colors.muted, fontSize: 11, lineHeight: 15 },
-  warning: {
-    color: colors.ink,
-    fontSize: 11,
-    backgroundColor: colors.goldSoft,
-    padding: 10,
-    borderRadius: 10,
-  },
-});
